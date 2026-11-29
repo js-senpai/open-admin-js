@@ -26,6 +26,8 @@ jobs:
   validate:
     if: github.ref == 'refs/heads/main' && inputs.publish == true
     uses: ./.github/workflows/ci.yml
+    with:
+      release_security_gate: true
   publish:
     needs: validate
     if: github.ref == 'refs/heads/main' && inputs.publish == true

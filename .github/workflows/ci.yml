@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+    inputs:
+      release_security_gate:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -101,6 +105,11 @@ jobs:
         run: pnpm --filter @openadminjs/api exec vitest run src/queue/queue-reliability.integration.test.ts
       - run: pnpm build
       - run: pnpm security:check
+      - name: Release advisory gate regression tests
+        run: node --test scripts/ai/audit-summary.test.mjs scripts/ai/release-audit.test.mjs
+      - name: Require clean release dependency audits
+        if: ${{ github.event_name == 'workflow_dispatch' || inputs.release_security_gate }}
+        run: node scripts/ai/release-audit.mjs
       - run: pnpm e2e
 
   # Database matrix: verify a generated project's schema + migrations for every

@@ -26,3 +26,5 @@
 - AC-11 exact head a3f7cbf: agent 46259861323 and diagnostics 46259861318 passed; baseline 46259861296 and CI 46259861322 failed. CLI pack job 141336837635 rejected the archive during preflight; dependent DB/scaffold jobs skipped. Reproduced the checksum mismatch using actual offline npm pack and GNU sha256sum ./archive: the verifier expected a bare basename. Local RED/GREEN 1/1 regression now accepts only the exact basename or ./basename with matching hash and one line, rejecting traversal, absolute/nested paths and duplicate lines. Full actual CLI candidate and new-head CI pending.
 
 - AC-13: authored regression fixtures; RED missing implementation in local Node 22.16.0. Release-side acceptance pending.
+
+- AC-13: GREEN 4/4 standalone Node 22.16.0 regression tests; missing pnpm returned exit 1 with both scopes unavailable. Exact-head e5e887d CI 46261488464, agent 46261488404 and diagnostics 46261488428 passed; baseline 46261488398 failed. New workflow and real registry audit not executed locally; DNS and pnpm unavailable. No dispatch, publication or stage.
