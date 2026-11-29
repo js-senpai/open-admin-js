@@ -102,6 +102,24 @@
         ".github/workflows/ci.yml",
         "specs/M2-17-transactional-outbox/acceptance.md"
       ]
+    },
+    {
+      "id": "AC-14",
+      "tests": [
+        "apps/api/src/outbox/dispatcher.test.mjs",
+        "apps/api/src/admin/resource-transactions.integration.test.ts",
+        "packages/prisma/schema/jobs.prisma",
+        "prisma/migrations/20261129211200_outbox_dispatch/migration.sql"
+      ]
+    },
+    {
+      "id": "AC-15",
+      "tests": [
+        "apps/api/src/outbox/dispatcher.test.mjs",
+        "apps/api/src/admin/resource-transactions.integration.test.ts",
+        "docs/business-outbox.md",
+        "specs/M2-17-transactional-outbox/acceptance.md"
+      ]
     }
   ]
 }

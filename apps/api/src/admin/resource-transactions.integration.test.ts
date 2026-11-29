@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { LocalStorage } from "@openadminjs/storage";
 import { cleanupScope } from "./storage-cleanup";
 import { appendBusinessIntent } from "../outbox/business-outbox";
+import { BusinessOutboxDispatcher, type OutboxHandler } from "../outbox/dispatcher";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { AdminResourceService } from "./admin-resource.service";
@@ -93,6 +94,30 @@ describe.skipIf(process.env.OPENADMIN_HOOK_DB_TEST !== "1")("resource lifecycle 
       expect(await db.auditLog.count({ where: { userId: user.id, action: "create" } })).toBe(1);
     } finally {
       await db.outboxEvent.deleteMany({ where: { topic } });
+    }
+  });
+  it("fences competing dispatcher claims across two Prisma clients", async () => {
+    const other = new PrismaClient();
+    const topic = "dispatcher." + suffix.replace(/-/g, "");
+    let calls = 0;
+    const handler: OutboxHandler = async () => { calls++; return "completed"; };
+    try {
+      const id = await db.$transaction(tx => appendBusinessIntent(tx, { topic, key: suffix, reference: "fixture" }));
+      const handlers = new Map([[topic, handler]]);
+      const a = new BusinessOutboxDispatcher(db, handlers);
+      const b = new BusinessOutboxDispatcher(other, handlers);
+      await Promise.all([a.runBatch(), b.runBatch()]);
+      expect(calls).toBe(1);
+      expect(await db.outboxEvent.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "completed", attempts: 1, leaseToken: null });
+      expect(await db.$transaction(tx => appendBusinessIntent(tx, { topic, key: suffix, reference: "fixture" }))).toBe(id);
+      expect(await db.outboxEvent.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "completed", attempts: 1 });
+      const expired = await db.$transaction(tx => appendBusinessIntent(tx, { topic, key: suffix + "-expired", reference: "fixture" }));
+      await db.outboxEvent.update({ where: { id: expired }, data: { status: "processing", attempts: 1, leaseToken: randomUUID(), leaseUntil: new Date(0) } });
+      await b.runBatch();
+      expect(calls).toBe(1);
+      expect(await db.outboxEvent.findUniqueOrThrow({ where: { id: expired } })).toMatchObject({ status: "uncertain", leaseToken: null, leaseUntil: null });
+    } finally {
+      try { await db.outboxEvent.deleteMany({ where: { topic } }); } finally { await other.$disconnect(); }
     }
   });
   it("commits file deletion and cleanup intent together, then recovers after unlink failure",async()=>{
