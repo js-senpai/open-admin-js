@@ -26,13 +26,13 @@ function readChunk(reader: ReadableStreamDefaultReader<Uint8Array>, signal: Abor
     reader.read().then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
   });
 }
-async function readBody(req: NextRequest): Promise<ArrayBuffer | undefined> {
+async function readBody(req: NextRequest, maxBody = MAX_BODY): Promise<ArrayBuffer | undefined> {
   const declared = req.headers.get("content-length");
   let expected: number | undefined;
   if (declared !== null) {
     if (!/^\d+$/.test(declared)) throw new BodyFailure(400, "Invalid content length");
     expected = Number(declared);
-    if (expected > MAX_BODY) throw new BodyFailure(413, "Body too large");
+    if (expected > maxBody) throw new BodyFailure(413, "Body too large");
     if (!Number.isSafeInteger(expected)) throw new BodyFailure(400, "Invalid content length");
   }
   const reader = req.body?.getReader();
@@ -48,7 +48,7 @@ async function readBody(req: NextRequest): Promise<ArrayBuffer | undefined> {
       const { done, value } = await readChunk(reader, signal);
       if (done) break;
       total += value.byteLength;
-      if (total > MAX_BODY) throw new BodyFailure(413, "Body too large");
+      if (total > maxBody) throw new BodyFailure(413, "Body too large");
       if (expected !== undefined && total > expected) throw new BodyFailure(400, "Content length mismatch");
       // Ignore zero-length chunks; bound memory by the byte budget.
       if (value.byteLength) chunks.push(value);
@@ -77,6 +77,12 @@ async function proxy(req: NextRequest, context: RouteContext) {
   if (route.length > MAX_PATH || req.nextUrl.search.length > MAX_QUERY) return failure(414, "Request URL too long");
   if (!(route.startsWith("/admin/") || route.startsWith("/jobs/") || route === "/auth/me" || route === "/auth/me/realms")) return failure(404, "Route not allowed");
   const readOnly = req.method === "GET" || req.method === "HEAD";
+  const assistant = /^\/admin\/ai(?:\/|$)/i.test(route);
+  if (assistant && !(
+    readOnly && (route === "/admin/ai/status" || route === "/admin/ai/config") ||
+    req.method === "PUT" && route === "/admin/ai/config" ||
+    req.method === "POST" && route === "/admin/ai/chat"
+  )) return failure(404, "Route not allowed");
   if (!readOnly && !isSameOrigin(req)) return failure(403, "Invalid origin");
   const token = req.cookies.get(TOKEN_COOKIE_AT)?.value;
   if (!token) return failure(401, "Session required");
@@ -85,7 +91,7 @@ async function proxy(req: NextRequest, context: RouteContext) {
   if (contentType) headers.set("content-type", contentType);
   const init: RequestInit = { method: req.method, headers, cache: "no-store", redirect: "error" };
   if (!readOnly) {
-    try { init.body = await readBody(req); }
+    try { init.body = await readBody(req, assistant ? 64 * 1024 : MAX_BODY); }
     catch (error) {
       if (error instanceof BodyFailure) return failure(error.status, error.message);
       return failure(400, "Invalid request body");

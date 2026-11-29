@@ -1,0 +1,11 @@
+# Read-only workspace assistant
+
+The assistant is disabled by default. An operator may set OPENADMIN_AI_ENABLED=1, OPENAI_API_KEY and optionally OPENADMIN_AI_MODEL (default gpt-4o-mini). The admin realm and ai.chat permission (or wildcard) are required. The UI displays an external-provider privacy notice. Do not submit credentials, personal data or confidential records. The assistant does not read the database, save conversations, attach files, execute tools or modify resources. Replies are untrusted plain text, not executable instructions.
+
+The request body accepts exactly one message field (1–8000 characters). The BFF permits only status/config/chat routes, caps assistant request bodies at 64 KiB, and blocks legacy streaming, conversation and artifact endpoints. HTTP configuration remains forbidden, including for wildcard administrators.
+
+The server sends only the system instruction and submitted message to api.openai.com/v1/chat/completions over HTTPS. All DNS answers must be public IPv4 addresses; the connection is pinned to one address with explicit hostname verification, no redirect or reuse. DNS plus transport shares a 25-second deadline; late DNS answers are ignored (the underlying OS lookup may still finish). The response body is limited to 1 MiB, text to 64 KiB. Malformed, action-bearing, truncated or credential-reflecting responses fail with generic 502. No provider body or exception is returned. The existing throttle is eight requests per minute per IP, with the global per-user guard also applied. Multi-instance quotas require deployment-level enforcement.
+
+The registered AdminModule uses SafeAiService, not AdminAiService. AppShell links to the read-only assistant page after status succeeds, not the legacy widget. Historical mutation-capable files and Prisma models remain untouched: complete source/package reachability and migration/data retention review are separate gates. Do not re-register or import the old service/widget. Trusted in-process plugins are not sandboxed.
+
+Acceptance requires scoped mock and actual CI evidence. TLS verification is configured, not a claim of live provider or certificate integration acceptance. Public IPv4 filtering is defense in depth; operator network egress restrictions are recommended. No production provider calls, credentials or data used in tests.

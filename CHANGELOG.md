@@ -2,6 +2,8 @@
 
 ## Unreleased (RC2 candidate)
 
+- Assistant: enforce a single DNS/HTTPS deadline, fixed TLS identity, bounded text-only replies and a BFF fence around read-only assistant routes. Opt-in only; no legacy actions restored. See `docs/assistant-security.md`.
+
 - Queue: user-scoped idempotency keys, bounded Redis producer operations, explicit availability, retry-aware idempotent event logs and safe demo worker payloads. See `docs/queue-reliability.md`.
 
 - Storage: bounded reads, canonical upload validation, matching file extensions/MIME, validated media transforms and explicit post-commit hook failure semantics. Storage runtime RC2 is unpublished.

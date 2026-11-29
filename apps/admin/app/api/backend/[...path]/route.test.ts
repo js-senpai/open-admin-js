@@ -19,6 +19,14 @@ describe("authenticated BFF proxy",()=>{
     expect((await POST(request("POST",{origin:"https://untrusted.example"},"{}"),ctx(["admin","resources"]))).status).toBe(403);
     expect(upstream).not.toHaveBeenCalled();
   });
+  it("fences legacy assistant routes and caps chat body before upstream",async()=>{
+    for(const parts of [["admin","ai","conversations"],["admin","ai","artifacts","id","download"],["admin","AI","conversations"]])
+      expect((await GET(request(),ctx(parts))).status).toBe(404);
+    expect((await POST(request("POST",{},"{}"),ctx(["admin","ai","chat","stream"]))).status).toBe(404);
+    expect((await POST(request("POST",{},"x".repeat(64*1024+1)),ctx(["admin","ai","chat"]))).status).toBe(413);
+    expect(upstream).not.toHaveBeenCalled();
+    expect((await POST(request("POST",{"content-type":"application/json"},'{"message":"hello"}'),ctx(["admin","ai","chat"]))).status).toBe(200);
+  });
   it("uses cookie authorization, bounded abort signal and safe headers only",async()=>{
     const result=await POST(request("POST",{"content-type":"application/json",authorization:"Bearer forged","x-forwarded-host":"untrusted.example"},"{}"),ctx(["admin","resources","posts"]));
     expect(await result.json()).toEqual({ok:true});
