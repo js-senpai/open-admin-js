@@ -168,7 +168,8 @@ try {
   await page.waitForURL(url => !url.pathname.startsWith("/login"), { timeout: 30000 });
   const cookies = (await page.context().cookies()).filter(c => ["oajs_at", "oajs_rt"].includes(c.name));
   assert.equal(cookies.length, 2);
-  assert(cookies.every(c => c.httpOnly));
+  assert(cookies.every(c => c.httpOnly && c.secure && c.sameSite === "Lax" && c.path === "/" && c.domain === "localhost"));
+  assert(!(await page.evaluate(() => document.cookie)).includes("oajs_rt="));
   assert(!(await page.evaluate(() => document.cookie)).includes("oajs_at="));
   const bffResources=await page.request.get(admin + "/api/backend/admin/resources");
   assert(bffResources.ok());
@@ -209,9 +210,21 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:join(out,"resources-mobile.png"),fullPage:true});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1),"Mobile page overflows");
-  assert((await page.request.post(admin + "/api/auth/logout", { headers: { origin: admin } })).ok());
-  assert.equal((await page.request.get(admin + "/api/backend/admin/resources")).status(), 401);
-  console.log("Installed tarball: HTTP CRUD, refresh replay, browser login, HttpOnly, CSRF, logout passed");
+  // Stop page activity before deliberately removing only the access cookie.
+  await page.goto("about:blank");
+  const finalCookies = await context.cookies(admin);
+  const finalAt = finalCookies.find(c => c.name === "oajs_at");
+  const finalRt = finalCookies.find(c => c.name === "oajs_rt");
+  assert(finalAt && finalRt);
+  await context.clearCookies({name:"oajs_at"});
+  assert(!(await context.cookies(admin)).some(c=>c.name==="oajs_at"));
+  assert((await context.request.post(admin + "/api/auth/logout", { headers: { origin: admin } })).ok());
+  assert(!(await context.cookies(admin)).some(c=>["oajs_at","oajs_rt"].includes(c.name)));
+  assert.equal((await context.request.get(admin + "/api/backend/admin/resources")).status(), 401);
+  // Browser cleanup alone is insufficient: the actual server family is revoked.
+  assert.equal((await request("/auth/me","GET",undefined,finalAt.value)).status,401);
+  assert.equal((await request("/auth/refresh","POST",{refreshToken:finalRt.value,realm:"admin"})).status,401);
+  console.log("Installed tarball: HTTP CRUD, refresh replay, browser secure cookies, CSRF, refresh-only logout and revocation passed");
 } finally {
   if (browser) await browser.close();
   try { process.kill(-child.pid, "SIGTERM"); } catch {}

@@ -119,7 +119,12 @@ export class AuthService {
       // Serialize issuance with password reset. The legacy hash is already
       // invalidated by session migration; this update acquires the user row.
       const locked = await tx.user.updateMany({
-        where: { id: userId, status: "active", roles: { some: { role: { realm } } }, ...expected },
+        where: {
+          id: userId, status: "active", roles: { some: { role: { realm } } },
+          ...(expected.passwordHash !== undefined ? { passwordHash: expected.passwordHash } : {}),
+          ...(expected.oidcKey !== undefined ? { oidcKey: expected.oidcKey } : {}),
+          ...(expected.email !== undefined ? { email: expected.email } : {})
+        },
         data: { refreshTokenHash: null }
       });
       if (locked.count !== 1) throw new UnauthorizedException({ message: "Invalid session", code: "AUTH_INVALID" });
@@ -184,8 +189,8 @@ export class AuthService {
 
   async logout(userId: string, sessionId: string, meta: { ipAddress?: string; userAgent?: string }) {
     await this.prisma.$transaction(async tx => {
-      await tx.session.updateMany({ where: { id: sessionId, userId, revokedAt: null }, data: { revokedAt: new Date() } });
-      await tx.auditLog.create({ data: { userId, action: "logout", ipAddress: meta.ipAddress, userAgent: meta.userAgent } });
+      const revoked = await tx.session.updateMany({ where: { id: sessionId, userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      if (revoked.count === 1) await tx.auditLog.create({ data: { userId, action: "logout", ipAddress: meta.ipAddress, userAgent: meta.userAgent } });
     });
     return { ok: true };
   }

@@ -20,7 +20,8 @@
       "tests": [
         "apps/api/src/auth/session-security.integration.test.ts",
         "apps/admin/lib/auth-proxy.test.ts",
-        "apps/admin/lib/api.test.ts"
+        "apps/admin/lib/api.test.ts",
+        "scripts/installed-smoke.mjs"
       ]
     },
     {
@@ -28,7 +29,8 @@
       "tests": [
         "apps/admin/lib/session-cookies.test.ts",
         "apps/admin/lib/auth-proxy.test.ts",
-        "apps/admin/app/api/auth/refresh/route.test.ts"
+        "apps/admin/app/api/auth/refresh/route.test.ts",
+        "scripts/installed-smoke.mjs"
       ]
     },
     {
@@ -37,7 +39,8 @@
         "apps/api/src/auth/session-security.integration.test.ts",
         ".github/workflows/ci.yml",
         "docs/session-security.md",
-        "specs/M2-16-session-security/acceptance.md"
+        "specs/M2-16-session-security/acceptance.md",
+        "scripts/installed-smoke.mjs"
       ]
     }
   ]
