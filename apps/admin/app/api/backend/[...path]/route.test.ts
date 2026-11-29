@@ -6,7 +6,7 @@ const origin="http://localhost:3000";
 const ctx=(path:string[])=>({params:Promise.resolve({path})});
 const request=(method="GET",headers:Record<string,string>={},body?:BodyInit)=>new NextRequest(origin+"/api/backend/admin/resources/posts?limit=1",{
   method,headers:{origin,cookie:"oajs_at=fixture-at; oajs_rt=fixture-rt",...headers},...(body===undefined?{}:{body,duplex:"half"})
-} as RequestInit);
+} as unknown as ConstructorParameters<typeof NextRequest>[1]);
 const json=()=>new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json","set-cookie":"evil=1","retry-after":"2","x-request-id":"fixture"}});
 let upstream:ReturnType<typeof vi.fn>;
 beforeEach(()=>{vi.stubEnv("ADMIN_ORIGIN",origin);upstream=vi.fn().mockImplementation(json);vi.stubGlobal("fetch",upstream);});
