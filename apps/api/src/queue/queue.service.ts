@@ -1,59 +1,71 @@
-import { Inject, Injectable, OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
+import { Inject, Injectable, Logger, OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
 import { Queue } from "bullmq";
 import type { ConnectionOptions } from "bullmq";
 import { PrismaService } from "../common/prisma.service";
-
-const QUEUE_NAME = "default";
+import { dispatchJobId, MAINTENANCE_JOB, MAINTENANCE_OPTIONS, QUEUE_NAME, withQueueDeadline } from "./queue-policy";
+import { recordQueueEvent } from "./queue-log";
 
 function redisConnection(): ConnectionOptions | undefined {
   const url = process.env.REDIS_URL?.trim();
-  return url ? { url } : undefined;
+  return url ? { url, connectTimeout: 3000, commandTimeout: 5000, maxRetriesPerRequest: 1, enableOfflineQueue: false } : undefined;
 }
+
+const emptyCounts = () => ({ active: 0, waiting: 0, completed: 0, failed: 0, delayed: 0 });
 
 @Injectable()
 export class QueueService implements OnModuleDestroy {
+  private readonly logger = new Logger(QueueService.name);
   private readonly connection = redisConnection();
   private readonly queue = this.connection ? new Queue(QUEUE_NAME, { connection: this.connection }) : undefined;
 
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {
+    this.queue?.on("error", () => this.logger.warn("Queue connection error"));
+  }
 
   async onModuleDestroy() {
     await this.queue?.close();
   }
 
-  async getStats() {
-    const [counts, recent] = await Promise.all([
-      this.queue?.getJobCounts("active", "waiting", "completed", "failed", "delayed") ?? {
-        active: 0,
-        waiting: 0,
-        completed: 0,
-        failed: 0,
-        delayed: 0
-      },
-      this.prisma.jobLog.findMany({ orderBy: { createdAt: "desc" }, take: 10 })
-    ]);
-
-    return { counts, recent };
+  private async counts() {
+    if (!this.queue) return { counts: emptyCounts(), availability: "disabled" as const };
+    try {
+      await withQueueDeadline(this.queue.waitUntilReady());
+      const counts = await withQueueDeadline(this.queue.getJobCounts("active", "waiting", "completed", "failed", "delayed"));
+      return { counts, availability: "available" as const };
+    } catch {
+      return { counts: emptyCounts(), availability: "unavailable" as const };
+    }
   }
 
-  async dispatch(userId: string) {
+  async getStats() {
+    const [telemetry, recent] = await Promise.all([
+      this.counts(),
+      this.prisma.jobLog.findMany({ orderBy: { createdAt: "desc" }, take: 10 })
+    ]);
+    return { ...telemetry, recent };
+  }
+
+  async dispatch(userId: string, requestId?: unknown) {
+    const jobId = dispatchJobId(userId, requestId);
     const queue = this.ensureRedisConfigured();
     const payload = { initiatedBy: userId, at: new Date().toISOString() };
-    const job = await queue.add("maintenance.sync", payload, {
-      removeOnComplete: 100,
-      attempts: 3,
-      backoff: { type: "exponential", delay: 1000 }
-    });
-
-    await this.prisma.jobLog.create({
-      data: {
-        name: "maintenance.sync",
-        status: "queued",
-        payload: { ...payload, queueJobId: job.id }
-      }
-    });
-
-    return { id: job.id, name: job.name };
+    try {
+      // Readiness failure must not schedule an add after the caller has timed out.
+      await withQueueDeadline(queue.waitUntilReady());
+      await withQueueDeadline(queue.add(MAINTENANCE_JOB, payload, { ...MAINTENANCE_OPTIONS, jobId }));
+    } catch {
+      throw new ServiceUnavailableException({
+        message: "Queue unavailable or enqueue outcome unknown. Retry using the same requestId.",
+        code: "QUEUE_UNAVAILABLE"
+      });
+    }
+    // A log failure cannot undo a successful Redis acknowledgement.
+    try {
+      await withQueueDeadline(recordQueueEvent(this.prisma, jobId, "queued", "queued", { queueJobId: jobId, initiatedBy: userId }));
+    } catch {
+      this.logger.warn("Queued job log unavailable; operator review required");
+    }
+    return { id: jobId, name: MAINTENANCE_JOB };
   }
 
   private ensureRedisConfigured(): Queue {

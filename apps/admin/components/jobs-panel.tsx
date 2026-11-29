@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 
 type JobLog = {
@@ -13,12 +13,15 @@ type JobLog = {
 type JobStats = {
   counts: Record<string, number>;
   recent: JobLog[];
+  availability?: "disabled" | "unavailable" | "available";
 };
 
 export function JobsPanel() {
   const [stats, setStats] = useState<JobStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const requestId = useRef<string | null>(null);
+  const dispatching = useRef(false);
 
   const loadStats = useCallback(async () => {
     try {
@@ -35,13 +38,18 @@ export function JobsPanel() {
   }, [loadStats]);
 
   async function enqueueDemoJob() {
+    if (dispatching.current) return;
+    dispatching.current = true;
     setSubmitting(true);
     try {
-      await api("/jobs/dispatch", { method: "POST" });
+      requestId.current ??= crypto.randomUUID();
+      await api(`/jobs/dispatch?requestId=${requestId.current}`, { method: "POST" });
+      requestId.current = null;
       await loadStats();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to enqueue job");
     } finally {
+      dispatching.current = false;
       setSubmitting(false);
     }
   }
@@ -56,17 +64,18 @@ export function JobsPanel() {
           disabled={submitting}
           className="rounded-xl bg-[#0b8585] px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-[#0a7474] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {submitting ? "Dispatching..." : "Dispatch sync job"}
+          {submitting ? "Dispatching..." : requestId.current ? "Retry sync job" : "Dispatch sync job"}
         </button>
       </div>
 
+      {stats?.availability && stats.availability !== "available" ? <p role="status" className="text-sm text-slate-600 dark:text-slate-300">{stats.availability === "disabled" ? "Redis is not configured." : "Queue telemetry is temporarily unavailable. Recent database history is shown below."}</p> : null}
       {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
 
       <div className="grid gap-3 md:grid-cols-5">
         {["waiting", "active", "completed", "failed", "delayed"].map((key) => (
           <div key={key} className="rounded-xl border border-[#e4e8f0] bg-[#fafcff] p-4 dark:border-zinc-800 dark:bg-zinc-900">
             <p className="text-xs uppercase tracking-wide text-[#637083]">{key}</p>
-            <p className="mt-2 text-2xl font-semibold text-[#24324b] dark:text-zinc-100">{stats?.counts[key] ?? 0}</p>
+            <p className="mt-2 text-2xl font-semibold text-[#24324b] dark:text-zinc-100">{stats && (!stats.availability || stats.availability === "available") ? stats.counts[key] ?? 0 : "—"}</p>
           </div>
         ))}
       </div>

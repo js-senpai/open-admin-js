@@ -91,6 +91,10 @@ jobs:
         env:
           OPENADMIN_HOOK_DB_TEST: "1"
         run: pnpm --filter @openadminjs/api exec vitest run src/admin/resource-transactions.integration.test.ts
+      - name: Verify queue deduplication against disposable Redis and PostgreSQL
+        env:
+          OPENADMIN_QUEUE_DB_TEST: "1"
+        run: pnpm --filter @openadminjs/api exec vitest run src/queue/queue-reliability.integration.test.ts
       - run: pnpm build
       - run: pnpm security:check
       - run: pnpm e2e

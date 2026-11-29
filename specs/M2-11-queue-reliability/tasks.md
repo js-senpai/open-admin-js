@@ -1,5 +1,6 @@
 # Tasks
 - [x] Specification and regression fixtures authored
-- [ ] Implementation
-- [ ] Review and evidence
+- [x] Implementation
+- [x] Documentation
+- [ ] Fresh review and executed evidence
 - [ ] Full CI and real Redis integration

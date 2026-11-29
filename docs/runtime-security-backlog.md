@@ -36,3 +36,5 @@ M2-08 adds bounded authentication proxy requests/responses (login 16 KiB/15s; up
 M2-09: trusted plugin registration now checks mixed API surfaces independently, stages registration until startup succeeds, rejects duplicate IDs and reserves the core source; replacement chains are restored on removal. Shutdown, external side effects, dispatch authorization, package format and full capability conformance remain open. CI evidence pending. See docs/plugin-registration.md.
 
 M2-10: API upload validation before and after media transforms, exact size and metadata, nonfatal post-commit hooks, bounded local reads and hard-link rejection; storage RC2 unpublished. See docs/storage-security.md. CI pending; backup/restore, durable cleanup, quota and malware scanning remain separate.
+
+M2-11: maintenance queue producer/worker hardening with bounded waits, scoped request IDs, explicit availability, deterministic event logs, bounded retention and generic errors. Real Redis/PostgreSQL opt-in CI test added; no exactly-once external effects or durable enqueue/outbox guarantee. See docs/queue-reliability.md. CI pending.

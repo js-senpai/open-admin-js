@@ -1,0 +1,29 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { PrismaService } from "../common/prisma.service";
+import { QueueService } from "./queue.service";
+import { QueueProcessor } from "./queue.processor";
+import { dispatchJobId, eventLogId } from "./queue-policy";
+
+describe.skipIf(process.env.OPENADMIN_QUEUE_DB_TEST !== "1")("disposable Redis/PostgreSQL queue", () => {
+  it("deduplicates concurrent submissions and persists one completion", async () => {
+    const prisma = new PrismaService();
+    const service = new QueueService(prisma);
+    const processor = new QueueProcessor(prisma);
+    const key = randomUUID(), user = "queue-ci-fixture", id = dispatchJobId(user,key);
+    const logIds = ["queued","completed","processing-1","processing-2","processing-3","retrying-1","retrying-2","failed-3"].map(event=>eventLogId(id,event));
+    try {
+      await prisma.$connect();
+      processor.onModuleInit();
+      const results = await Promise.all([service.dispatch(user,key),service.dispatch(user,key)]);
+      expect(results[0]).toEqual(results[1]);
+      expect(results[0]?.id).toBe(id);
+      await expect.poll(async () => (await prisma.jobLog.findUnique({where:{id:eventLogId(id,"completed")}}))?.status,{timeout:15000,interval:200}).toBe("completed");
+      expect(await prisma.jobLog.count({where:{id:eventLogId(id,"completed")}})).toBe(1);
+      expect(await prisma.jobLog.count({where:{id:eventLogId(id,"queued")}})).toBe(1);
+    } finally {
+      try { await processor.onModuleDestroy(); }
+      finally { try { await service.onModuleDestroy(); } finally { await prisma.jobLog.deleteMany({where:{id:{in:logIds}}}); await prisma.$disconnect(); } }
+    }
+  }, 30000);
+});
