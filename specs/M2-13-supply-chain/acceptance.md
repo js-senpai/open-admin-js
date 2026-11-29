@@ -1,3 +1,6 @@
 # Acceptance
 
-Pending implementation and execution. No release authorization.
+- AC-01 / AC-02: PASS on exact ecf2de7 head for agent workflow and static workflow policy; main/release unchanged.
+- AC-03: FAIL (security gate): real production audit exit 1; 82 findings, 75 unique advisories. Raw artifact 15303014909 from run 46246082504.
+- AC-04: PARTIAL: documented upstream pins and advisory remediation targets; SBOM, secret history, digest pins and release review pending.
+- AC-05: local standalone Node 22.16.0 summary tests 4/4, exit 0. Real downloaded report classified not-clean, exit 1 as expected. New workflow execution NOT RUN locally: repository DNS unavailable, pnpm absent. Exact new head CI pending. No release authorization.

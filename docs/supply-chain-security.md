@@ -21,3 +21,35 @@ Every external action is pinned to a full commit SHA in the upstream repository,
 The engineering coverage job uses the existing frozen-lockfile installation to capture the production dependency inventory and npm advisory response via pnpm. The audit exit status and stderr are retained; nonzero fails the audit step, including registry errors. This inventory is not a standardized SBOM and does not represent each installed consumer artifact. No automatic fixes or package upgrades are applied. The audit is diagnostic, not certification or approval to publish.
 
 Remaining: triage advisories including development dependencies, produce per-artifact standardized SBOMs, review secret history and package archive content, pin container images by digest, review GitHub environments and npm trust manually. The lightweight workflow checker covers existing block-style declarations, not arbitrary YAML syntax or malicious changes to the checker itself. Required review and branch protection still matter. Action major versions and runner OS compatibility are unchanged; action runtime deprecations are a separate tested upgrade.
+
+## Production advisory checkpoint — 2026-11-29
+
+Exact head `ecf2de718e587bd74131275b6dd092be140d9908`, [baseline run 46246082504](https://github.com/js-senpai/open-admin-js/actions/runs/46246082504), [raw evidence artifact 15303014909](https://github.com/js-senpai/open-admin-js/actions/runs/46246082504/artifacts/15303014909). The audit returned exit 1, empty stderr and valid JSON: 82 counted findings (4 critical, 37 high, 38 moderate, 3 low), 75 unique advisories across 21 packages. Reachability is not established by these counts. CI, agent checks and runtime diagnostics succeeded on that head; engineering baseline failed correctly.
+
+| Package | Observed versions | Reported minimum remediation target across findings |
+| --- | --- | --- |
+| next | 15.5.18 | 15.5.29 |
+| proxy-addr | 2.0.7 | 2.0.8 |
+| nodemailer | 8.0.7 | 10.1.4 |
+| multer | 2.1.1 | 2.5.0 |
+| sharp | 0.33.5, 0.34.5 | 0.35.5 |
+| js-yaml | 4.1.1 | 4.3.2 |
+| ws | 7.5.10, 8.20.0 | 7.5.11 / 8.21.0 |
+| qs | 6.14.2, 6.15.1 | 6.16.1 |
+| @graphql-tools/utils | 11.1.0 | 12.0.2 |
+| graphql-scalars | 1.25.0 | 2.0.1 |
+| deepmerge-ts | 7.1.5 | 8.0.0 |
+| zod | 3.25.76 | 4.6.6 |
+| effect | 3.21.0 | 3.22.1 |
+| body-parser | 2.2.2 | 2.4.0 |
+| @babel/core | 7.29.0 | 7.29.6 |
+| baseline-browser-mapping | 2.10.23 | 2.11.0 |
+| browserslist | 4.28.2 | 4.28.7 |
+| moment | 2.30.1 | 2.31.0 |
+| nanoid | 3.3.11 | 3.3.18 |
+| postcss | 8.5.12 | 8.5.23 |
+| source-map-js | 1.2.1 | 1.2.2 |
+
+Critical advisory IDs: GHSA-p293-qw3h-jr36, GHSA-2xp9-vwfh-vxw4, GHSA-2464-fhr4-w9xw (Next.js), GHSA-jqcg-44mw-7w3h (proxy-addr). Targets are derived from the artifact, not independently verified registry versions or compatibility approvals. Start with Next.js within its existing major and proxy-addr within its existing major, regenerate the lockfile using pnpm 9.15.0, rerun frozen install and both audits, then isolate major upgrades and native binary changes in separately reviewed changes. Do not hand-edit lockfile integrity fields or force major transitive overrides without compatibility evidence. Local registry/checkout DNS and pnpm availability block regeneration in this environment.
+
+The existing coverage job now also audits development dependencies even after a failed production audit; each report retains raw JSON, stderr, original exit status and a bounded-field diagnostic summary. Both audit steps fail on findings, invalid responses or nonzero command exit. No new runner, automatic fixes or suppressed advisory.

@@ -31,7 +31,7 @@ jobs:
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/oa-pm-tools" --ignore-scripts --no-audit --no-fund --save-exact pnpm@9.15.0 yarn@1.22.22
           echo "$RUNNER_TEMP/oa-pm-tools/node_modules/.bin" >> "$GITHUB_PATH"
-      - run: node --test scripts/ai/baseline.test.mjs scripts/ai/recovery.test.mjs
+      - run: node --test scripts/ai/baseline.test.mjs scripts/ai/recovery.test.mjs scripts/ai/audit-summary.test.mjs
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         continue-on-error: true
         with:
@@ -111,11 +111,21 @@ jobs:
       - name: Audit production dependencies (read-only)
         if: ${{ !cancelled() }}
         run: |
+          set -euo pipefail
           mkdir -p baseline-artifacts
           status=0
           pnpm audit --prod --json > baseline-artifacts/production-audit.json 2> baseline-artifacts/production-audit.stderr || status=$?
           printf '%s\n' "$status" > baseline-artifacts/production-audit.exit
-          exit "$status"
+          node scripts/ai/audit-summary.mjs baseline-artifacts/production-audit.json "$status" | tee baseline-artifacts/production-audit-summary.json
+      - name: Audit development dependencies (read-only)
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          mkdir -p baseline-artifacts
+          status=0
+          pnpm audit --dev --json > baseline-artifacts/development-audit.json 2> baseline-artifacts/development-audit.stderr || status=$?
+          printf '%s\n' "$status" > baseline-artifacts/development-audit.exit
+          node scripts/ai/audit-summary.mjs baseline-artifacts/development-audit.json "$status" | tee baseline-artifacts/development-audit-summary.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
