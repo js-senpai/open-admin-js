@@ -12,7 +12,7 @@ function transport(body = answer, status = 200, event = "end") {
   const req = Object.assign(new EventEmitter(), {
     destroy: vi.fn(), end: vi.fn()
   });
-  const res = Object.assign(new EventEmitter(), { statusCode: status, destroy: vi.fn(), resume: vi.fn() });
+  const res = Object.assign(new EventEmitter(), { statusCode: status, complete: event === "end", destroy: vi.fn(), resume: vi.fn() });
   request.mockImplementation((_options, callback) => {
     req.end.mockImplementation(() => queueMicrotask(() => {
       callback(res);
@@ -53,6 +53,8 @@ describe("AI egress", () => {
     const options = request.mock.calls[0]![0];
     expect(options).toMatchObject({ hostname:"8.8.8.8", servername:"api.openai.com", path:"/v1/chat/completions", method:"POST", agent:false, rejectUnauthorized:true });
     expect(typeof options.checkServerIdentity).toBe("function");
+    expect(options.checkServerIdentity("8.8.8.8", {subjectaltname:"DNS:api.openai.com"})).toBeUndefined();
+    expect(options.checkServerIdentity("8.8.8.8", {subjectaltname:"DNS:untrusted.example"})).toBeInstanceOf(Error);
     const body = JSON.parse(req.end.mock.calls[0]![0]);
     expect(Object.keys(body).sort()).toEqual(["max_completion_tokens","messages","model"]);
     expect(body.messages.map((m: { role:string }) => m.role)).toEqual(["system","user"]);
@@ -61,6 +63,21 @@ describe("AI egress", () => {
     lookup.mockResolvedValue([{address:"8.8.8.8"},{address:"127.0.0.1"}]);
     await expect(new SafeAiService().chat("hello")).rejects.toThrow("AI provider unavailable");
     expect(request).not.toHaveBeenCalled();
+  });
+  it("sanitizes DNS failures without opening a socket", async () => {
+    lookup.mockRejectedValue(new Error("private resolver details"));
+    await expect(new SafeAiService().chat("hello")).rejects.toThrow("AI provider unavailable");
+    expect(request).not.toHaveBeenCalled();
+  });
+  it("rejects blank credentials and invalid model configuration before I/O", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "   ");
+    const ai = new SafeAiService();
+    expect(ai.config().credentialConfigured).toBe(false);
+    await expect(ai.chat("hello")).rejects.toThrow("AI is disabled");
+    vi.stubEnv("OPENAI_API_KEY", "private-test-credential");
+    vi.stubEnv("OPENADMIN_AI_MODEL", "https://untrusted.example");
+    await expect(ai.chat("hello")).rejects.toThrow("Invalid model configuration");
+    expect(lookup).not.toHaveBeenCalled();
   });
   it("bounds DNS and ignores a resolution after the deadline", async () => {
     vi.useFakeTimers();
@@ -75,6 +92,9 @@ describe("AI egress", () => {
   });
   it.each([
     ["invalid JSON", "{", 200, "end"],
+    ["empty content", JSON.stringify({choices:[{message:{content:" "}}]}), 200, "end"],
+    ["multiple choices", JSON.stringify({choices:[{message:{content:"x"}},{message:{content:"y"}}]}), 200, "end"],
+    ["text budget", JSON.stringify({choices:[{message:{content:"x".repeat(65537)}}]}), 200, "end"],
     ["tool call", JSON.stringify({choices:[{message:{content:"x",tool_calls:[{}]}}]}), 200, "end"],
     ["function call", JSON.stringify({choices:[{message:{content:"x",function_call:{}}}]}), 200, "end"],
     ["credential reflection", JSON.stringify({choices:[{message:{content:"private-test-credential"}}]}), 200, "end"],

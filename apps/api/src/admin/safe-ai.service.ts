@@ -89,7 +89,8 @@ function complete(token: string, model: string, message: string): Promise<string
         });
         res.on("end", () => {
           if (settled) return;
-          try { finish(completionText(Buffer.concat(chunks).toString("utf8"), token)); }
+          if (!res.complete) { fail(); return; }
+          try { finish(completionText(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)), token)); }
           catch { fail(); }
         });
       });
