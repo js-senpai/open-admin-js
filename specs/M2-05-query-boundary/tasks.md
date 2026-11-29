@@ -2,4 +2,4 @@
 - [x] Regression tests (authored)
 - [x] Query and API hardening (implemented)
 - [x] Documentation
-- [ ] CI evidence
+- [x] CI evidence (46238203405)

@@ -163,7 +163,11 @@ try {
   assert.equal(cookies.length, 2);
   assert(cookies.every(c => c.httpOnly));
   assert(!(await page.evaluate(() => document.cookie)).includes("oajs_at="));
-  assert((await page.request.get(admin + "/api/backend/admin/resources")).ok());
+  const bffResources=await page.request.get(admin + "/api/backend/admin/resources");
+  assert(bffResources.ok());
+  assert.equal(bffResources.headers()["cache-control"],"no-store");
+  assert(bffResources.headers()["content-security-policy"].includes("sandbox"));
+  assert.equal((await page.request.get(admin + "/api/backend/store/products")).status(),404);
   assert.equal((await page.request.post(admin + "/api/backend/admin/resources/posts", { headers: { origin: "https://untrusted.example" }, data: {} })).status(), 403);
   // Both tabs share cookies. Use a correctly signed expired JWT, not an invalid signature.
   const second=await context.newPage();

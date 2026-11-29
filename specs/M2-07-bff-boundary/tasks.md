@@ -1,5 +1,5 @@
 # Tasks
-- [ ] Regression tests
-- [ ] Proxy implementation
-- [ ] Documentation
+- [x] Regression tests (authored)
+- [x] Proxy implementation
+- [x] Documentation
 - [ ] CI evidence
