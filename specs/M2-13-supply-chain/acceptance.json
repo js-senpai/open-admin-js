@@ -92,6 +92,15 @@
         ".github/workflows/publish-cli.yml",
         "specs/M2-13-supply-chain/acceptance.md"
       ]
+    },
+    {
+      "id": "AC-12",
+      "tests": [
+        "scripts/ai/container-pins.test.mjs",
+        "scripts/ai/check-container-pins.mjs",
+        ".github/workflows/quality-gates.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
     }
   ]
 }

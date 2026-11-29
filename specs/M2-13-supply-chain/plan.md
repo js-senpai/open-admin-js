@@ -14,3 +14,5 @@ History scanner: test real disposable Git histories, implement bounded read-only
 Artifact SBOM: project the existing installed runtime consumer graph per archive and resolve the CLI lockfile in isolation without lifecycle scripts. Bind root identity and SHA-512; document platform and resolution limits.
 
 Archive credentials: share the history scanner's patterns, use bounded raw expanded-byte recognition plus filename checks before install/publish. Keep the runtime parser's narrow structural rules; use GNU tar listing for CLI long paths without extraction, and repeat CLI checksum and scan in the publish job. Reuse existing runners and record negative fixtures and exact-head evidence.
+
+Container digests: resolve official Docker Hub index metadata, add scoped policy regressions, pin the existing CI and root deployment images, and reuse the agent policy job. Keep the same tag lines, database matrix and health checks. Record exact evidence; actual pulls/builds require container-enabled acceptance.
