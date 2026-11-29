@@ -4,7 +4,7 @@ import { bundledOpenAdminPlugins } from "./bundled/registry";
 import { pluginManifestEntrySchema, pluginManifestSchema } from "./manifest.schema";
 import { pluginRuntime } from "./plugin-runtime";
 import { getResourceHookChain, registerResourceHooks, unregisterResourceHooksBySource } from "../resources/resource-hooks.registry";
-import type { OpenAdminPlugin, PluginRegistrationContext } from "@openadminjs/plugin-sdk";
+import type { OpenAdminPlugin, PluginRegistrationContext, PluginSurfaceRegistry } from "@openadminjs/plugin-sdk";
 
 const id = "test.registration";
 const resource = "test-registration-resource";
@@ -30,14 +30,53 @@ describe("plugin registration boundary", () => {
     expect(pluginRuntime.getApiHooks()).toHaveLength(1);
   });
 
-  it.each([
+  const cases: [string, PluginSurfaceRegistry][] = [
+    ["api.hooks", { api: { beforeRequest: () => undefined } }],
+    ["api.routes", { api: { routes: [{ method: "GET", path: "/test", handler: () => null }] } }],
     ["media.pipeline", { media: { beforeStore: () => undefined } }],
     ["seo.extend", { seo: { metadata: () => ({}) } }],
     ["jobs.run", { jobs: [{ name: "test-job", handler: () => null }] }],
-    ["admin.ui.extend", { adminUi: [{ kind: "widget" as const, id: "test-widget", title: "Test" }] }]
-  ] as const)("rejects missing %s", async (capability, surface) => {
-    fixture(({ registerSurface }) => registerSurface(structuredSurface(surface)));
+    ["admin.ui.extend", { adminUi: [{ kind: "widget", id: "test-widget", title: "Test" }] }]
+  ];
+  it.each(cases)("rejects missing %s and accepts the declared capability", async (capability, surface) => {
+    fixture(({ registerSurface }) => registerSurface(surface));
     await expect(applyManifestPluginEntry(entry())).rejects.toThrow(capability);
+    await applyManifestPluginEntry(entry([capability]));
+  });
+
+  it("requires resource.hooks and rejects sandboxed activation before registration", async () => {
+    const register = vi.fn((ctx: PluginRegistrationContext) => ctx.registerResourceHooks(resource, {}));
+    fixture(register);
+    await expect(applyManifestPluginEntry({ ...entry(["resource.hooks"]), trustMode: "sandboxed" })).rejects.toThrow("unsupported");
+    expect(register).not.toHaveBeenCalled();
+    await expect(applyManifestPluginEntry(entry())).rejects.toThrow("resource.hooks");
+    expect(getResourceHookChain(resource)).toHaveLength(0);
+  });
+
+  it("rejects an overlapping activation and removal while startup is pending", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    fixture(() => gate);
+    const pending = applyManifestPluginEntry(entry());
+    try {
+      await expect(applyManifestPluginEntry(entry())).rejects.toThrow("already");
+      expect(() => removeManifestPluginHooks(id)).toThrow("starting");
+    } finally {
+      release();
+      await pending;
+    }
+  });
+
+  it("snapshots route and hook registration containers", async () => {
+    const surface: PluginSurfaceRegistry = { api: { routes: [{ method: "GET", path: "/test", handler: () => null }] } };
+    fixture(ctx => {
+      ctx.registerSurface(surface);
+      surface.api!.beforeRequest = () => undefined;
+      surface.api!.routes!.push({ method: "POST", path: "/late", handler: () => null });
+    });
+    await applyManifestPluginEntry(entry(["api.routes"]));
+    expect(pluginRuntime.getApiHooks()[0]?.beforeRequest).toBeUndefined();
+    expect(pluginRuntime.getApiHooks()[0]?.routes).toHaveLength(1);
   });
 
   it("does not expose staged hooks while onStart is pending and rolls back failure", async () => {
@@ -83,7 +122,3 @@ describe("plugin registration boundary", () => {
   });
 });
 
-// Copy readonly fixture arrays into SDK's mutable registration shape.
-function structuredSurface(surface: unknown) {
-  return surface as Parameters<PluginRegistrationContext["registerSurface"]>[0];
-}

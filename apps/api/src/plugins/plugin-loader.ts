@@ -118,6 +118,7 @@ export async function applyManifestPluginEntry(entry: PluginManifestEntry): Prom
   startingPlugins.add(entry.id);
   const registrations: (() => void)[] = [];
   let accepting = true;
+  let publishing = false;
   try {
     const plugin = entry.bundled ? resolveBundledPlugin(entry) : resolveNpmPlugin(entry);
     const ctx = createContext(entry, publish => {
@@ -128,13 +129,16 @@ export async function applyManifestPluginEntry(entry: PluginManifestEntry): Prom
     if (plugin.onStart) await plugin.onStart(ctx);
     accepting = false;
     // No awaits during publication: readers see either the old state or the full registration.
+    publishing = true;
     for (const publish of registrations) publish();
     activePlugins.add(entry.id);
     log.log(`Loaded plugin ${entry.id} (${entry.bundled ? `bundled:${entry.bundled}` : `package:${entry.package}`})`);
   } catch (error) {
-    unregisterResourceHooksBySource(entry.id);
-    pluginRuntime.removeBySource(entry.id);
-    activePlugins.delete(entry.id);
+    if (publishing) {
+      unregisterResourceHooksBySource(entry.id);
+      pluginRuntime.removeBySource(entry.id);
+      activePlugins.delete(entry.id);
+    }
     throw error;
   } finally {
     accepting = false;
