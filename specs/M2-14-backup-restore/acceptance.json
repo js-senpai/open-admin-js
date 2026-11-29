@@ -1,0 +1,28 @@
+{
+  "id": "M2-14",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "scripts/ai/backup-bundle.test.mjs",
+        "scripts/ai/backup-bundle.mjs"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "scripts/ai/backup-bundle.test.mjs",
+        "scripts/ai/backup-bundle.mjs"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "docs/deployment.md",
+        "scripts/ai/backup-rehearsal.sh",
+        ".github/workflows/ci.yml",
+        "specs/M2-14-backup-restore/acceptance.md"
+      ]
+    }
+  ]
+}
