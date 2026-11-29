@@ -2,6 +2,8 @@
 
 ## Unreleased (RC2 candidate)
 
+- Storage: transactionally record opaque file deletion intents, preserve referenced keys, opt in to volume-scoped recovery, and retain bytes on ambiguous upload commits.
+
 - Test-mode commerce: confirm provider checkout identity and durable linkage before returning URLs; retain early known-order full refunds for signed redelivery and reject incompatible payment transitions. No live payments enabled.
 
 - Queue: persist maintenance dispatch intent before Redis, reconcile pending work after Redis loss and stop at durable terminal evidence. Demo only; not exactly-once business delivery.

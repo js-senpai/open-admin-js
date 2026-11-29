@@ -209,18 +209,18 @@ describe("private upload media lifecycle", () => {
     const remove = vi.spyOn(LocalStorage.prototype, "delete").mockResolvedValue();
     const create = vi.fn();
     registerResourceHooks("files", { beforeCreate: ctx => { ctx.data.path = "uploads/" + "b".repeat(48); } }, { source });
-    await expect(new AdminResourceService(prismaMock({fileAsset:{create}})).uploadFile(input,user)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(new AdminResourceService(prismaMock({fileAsset:{create,findFirst:vi.fn().mockResolvedValue(null)}})).uploadFile(input,user)).rejects.toBeInstanceOf(BadRequestException);
     expect(create).not.toHaveBeenCalled();
     expect(remove).toHaveBeenCalledWith(key);
   });
 
-  it("cleans up stored bytes if metadata creation fails", async () => {
+  it("retains stored bytes if metadata creation has an uncertain outcome", async () => {
     const key = "uploads/" + "a".repeat(48);
     vi.spyOn(LocalStorage.prototype, "put").mockResolvedValue({filename:input.filename,mimeType:input.mimeType,path:key,size:2});
     const remove = vi.spyOn(LocalStorage.prototype, "delete").mockResolvedValue();
     const create = vi.fn().mockRejectedValue(new Error("database failed"));
     await expect(new AdminResourceService(prismaMock({fileAsset:{create}})).uploadFile(input,user)).rejects.toThrow("database failed");
-    expect(remove).toHaveBeenCalledWith(key);
+    expect(remove).not.toHaveBeenCalled();
   });
 });
 

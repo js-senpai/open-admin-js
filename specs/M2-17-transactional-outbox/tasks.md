@@ -6,4 +6,5 @@
 - [x] Add test-only payment linkage and webhook reconciliation guards
 - [x] Inspect mail, storage and resource-hook effect boundaries
 - [ ] Run exact-head checks and complete general outbox/provider acceptance
-- [ ] Implement durable file deletion and safe upload failure handling (AC-06/07)
+- [x] Implement durable file deletion and safe upload failure handling (AC-06/07)
+- [ ] Verify storage regressions and disposable PostgreSQL/temporary filesystem recovery

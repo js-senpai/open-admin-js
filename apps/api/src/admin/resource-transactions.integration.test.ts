@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { LocalStorage } from "@openadminjs/storage";
+import { cleanupScope } from "./storage-cleanup";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { AdminResourceService } from "./admin-resource.service";
 import type { PrismaService } from "../common/prisma.service";
@@ -63,5 +68,44 @@ describe.skipIf(process.env.OPENADMIN_HOOK_DB_TEST !== "1")("resource lifecycle 
     expect(result).toMatchObject({title:"Fixture",slug});
     expect(await db.setting.count({where:{key:marker}})).toBe(1);
     expect(await db.auditLog.count({where:{userId:user.id,action:"create"}})).toBe(1);
+  });
+  it("commits file deletion and cleanup intent together, then recovers after unlink failure",async()=>{
+    const root=await mkdtemp(join(tmpdir(),"openadmin-cleanup-db-"));
+    const volume="fixture-"+randomUUID();
+    const oldRoot=process.env.UPLOADS_ROOT,oldVolume=process.env.OPENADMIN_STORAGE_VOLUME_ID;
+    process.env.UPLOADS_ROOT=root;process.env.OPENADMIN_STORAGE_VOLUME_ID=volume;
+    const scope=cleanupScope(root,volume), storage=new LocalStorage(root);
+    const fileService=new AdminResourceService(db as unknown as PrismaService);
+    const restarted=new AdminResourceService(db as unknown as PrismaService);
+    let assetId:string|undefined;
+    let remove:ReturnType<typeof vi.spyOn>|undefined;
+    try {
+      const stored=await storage.put(Buffer.from("fixture"),{filename:"fixture.txt",path:"",mimeType:"text/plain",size:7});
+      const asset=await db.fileAsset.create({data:stored});assetId=asset.id;
+      registerResourceHooks("files",{afterDelete:()=>{throw Error("fixture rollback");}});
+      await expect(fileService.delete("files",asset.id,user)).rejects.toThrow("fixture rollback");
+      expect(await db.fileAsset.findUnique({where:{id:asset.id}})).not.toBeNull();
+      expect(await db.jobLog.count({where:{name:scope}})).toBe(0);
+      expect(await storage.read(stored.path)).toEqual(Buffer.from("fixture"));
+      resetResourceHookRegistryForTests();
+      remove=vi.spyOn(LocalStorage.prototype,"delete").mockRejectedValueOnce(Error("fixture unlink"));
+      await expect(fileService.delete("files",asset.id,user)).resolves.toEqual({ok:true});
+      expect(await db.fileAsset.findUnique({where:{id:asset.id}})).toBeNull();
+      expect(await db.auditLog.count({where:{userId:user.id,resource:"files",resourceId:asset.id,action:"delete"}})).toBe(1);
+      expect(await db.jobLog.findFirst({where:{name:scope}})).toMatchObject({status:"outbox.pending"});
+      expect(await storage.read(stored.path)).toEqual(Buffer.from("fixture"));
+      remove.mockRestore();remove=undefined;
+      await restarted.reconcileStorageCleanup();
+      expect(await db.jobLog.findFirst({where:{name:scope}})).toMatchObject({status:"outbox.completed"});
+      await expect(storage.read(stored.path)).rejects.toThrow();
+    }finally{
+      remove?.mockRestore();
+      resetResourceHookRegistryForTests();
+      if(oldRoot===undefined)delete process.env.UPLOADS_ROOT;else process.env.UPLOADS_ROOT=oldRoot;
+      if(oldVolume===undefined)delete process.env.OPENADMIN_STORAGE_VOLUME_ID;else process.env.OPENADMIN_STORAGE_VOLUME_ID=oldVolume;
+      await fileService.onModuleDestroy();await restarted.onModuleDestroy();
+      try{if(assetId)await db.fileAsset.deleteMany({where:{id:assetId}});await db.jobLog.deleteMany({where:{name:scope}});}
+      finally{await rm(root,{recursive:true,force:true});}
+    }
   });
 });

@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { LocalStorage } from "@openadminjs/storage";
 import { validateUpload } from "./upload-validation";
@@ -11,6 +11,8 @@ import {
 } from "@openadminjs/core";
 import { randomBytes, createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { resolve } from "node:path";
+import { cleanupScope, createStorageCleanupIntent, processStorageCleanup } from "./storage-cleanup";
 import { PrismaService } from "../common/prisma.service";
 import { pluginRuntime } from "../plugins/plugin-runtime";
 import { getResource, resources } from "../resources/registry";
@@ -37,8 +39,53 @@ type PrismaDelegate = {
 };
 
 @Injectable()
-export class AdminResourceService {
+export class AdminResourceService implements OnModuleInit, OnModuleDestroy {
+  private readonly storageRoot = resolve(process.env.UPLOADS_ROOT || "uploads");
+  private readonly storageVolume = process.env.OPENADMIN_STORAGE_VOLUME_ID;
+  private readonly storageScope = cleanupScope(this.storageRoot, this.storageVolume);
+  private readonly storage = new LocalStorage(this.storageRoot);
+  private cleanupTimer?: ReturnType<typeof setInterval>;
+  private cleanupBatch?: Promise<void>;
+  private stopping = false;
+
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  onModuleInit() {
+    if (this.storageVolume === undefined || this.cleanupTimer || this.stopping) return;
+    this.cleanupTimer = setInterval(() => { void this.reconcileStorageCleanup(); }, 15000);
+    this.cleanupTimer.unref();
+  }
+
+  async onModuleDestroy() {
+    this.stopping = true;
+    if (this.cleanupTimer) clearInterval(this.cleanupTimer);
+    await this.cleanupBatch;
+  }
+
+  reconcileStorageCleanup(): Promise<void> {
+    if (this.storageVolume === undefined || this.stopping) return Promise.resolve();
+    if (this.cleanupBatch) return this.cleanupBatch;
+    this.cleanupBatch = this.runStorageCleanupBatch().catch(() => {
+      console.warn("Storage cleanup reconciliation unavailable");
+    }).finally(() => { this.cleanupBatch = undefined; });
+    return this.cleanupBatch;
+  }
+
+  private async runStorageCleanupBatch() {
+    const rows = await this.prisma.jobLog.findMany({
+      where: { name: this.storageScope, status: "outbox.pending" },
+      orderBy: [{ updatedAt: "asc" }, { id: "asc" }], take: 10, select: { id: true }
+    });
+    for (const row of rows) {
+      if (this.stopping) break;
+      await this.cleanupFile(row.id);
+    }
+  }
+
+  private async cleanupFile(intentId: string) {
+    try { await processStorageCleanup(this.prisma, this.storageScope, this.storageRoot, this.storage, intentId); }
+    catch { console.warn("Storage cleanup remains pending; operator review may be required"); }
+  }
 
   listResources(user: UserContext, locale?: string) {
     return resources
@@ -212,7 +259,7 @@ export class AdminResourceService {
   async delete(name: string, id: string, user: UserContext) {
     const resource = this.authorizedResource(name, user, "delete");
     const hookUser = { id: user.id, email: user.email ?? "", permissions: user.permissions };
-    const before = await this.prisma.$transaction(async (tx) => {
+    const cleanup = await this.prisma.$transaction(async (tx) => {
       const txDelegate = (tx as unknown as Record<string, PrismaDelegate>)[resource.model];
       if (!txDelegate) throw new NotFoundException({ message: "Prisma model not found", code: "MODEL_NOT_FOUND" });
       const scope = shouldApplyListScope(resource, user.permissions) ? listScopeWhereClause(resource, user.id) : undefined;
@@ -225,14 +272,14 @@ export class AdminResourceService {
         data: { userId: user.id, resource: name, resourceId: id, action: "delete", before: auditSnapshot(resource, current) as object, after: Prisma.JsonNull }
       });
       await runAfterDelete(name, resource, hookUser, tx, id);
-      return current;
+      return name === "files"
+        ? createStorageCleanupIntent(tx, this.storageScope, id, (current as Record<string,unknown>).path)
+        : null;
     }, { isolationLevel: "Serializable" });
 
-    // Filesystem operations are not transactional: only remove bytes after commit.
-    if (name === "files") {
-      const path = String((before as Record<string,unknown>).path ?? "");
-      await new LocalStorage().delete(path).catch(() => console.warn("Storage cleanup requires operator review", id));
-    }
+    // The intent and metadata deletion are committed together. A failed unlink
+    // must not turn a successful metadata deletion into a failed API response.
+    if (cleanup) await this.cleanupFile(cleanup.id);
     return { ok: true };
   }
 
@@ -372,13 +419,21 @@ export class AdminResourceService {
     }
 
     const { filename, mimeType, bytes } = current;
-    const storage = new LocalStorage();
+    const storage = this.storage;
     const stored = await storage.put(bytes, { filename, path: "", mimeType, size: bytes.length });
     let record: unknown;
     try {
       record = await this.createRecord("files", stored, user);
     } catch (error) {
-      await storage.delete(stored.path).catch(() => console.warn("Upload cleanup requires operator review"));
+      // A transport/commit failure can be ambiguous. Preserve bytes unless
+      // the application explicitly rejected the transaction and no reference exists.
+      if (error instanceof BadRequestException) {
+        try {
+          const reference = await this.prisma.fileAsset.findFirst({ where: { path: stored.path }, select: { id: true } });
+          if (!reference) await storage.delete(stored.path);
+          else console.warn("Upload bytes retained for operator reconciliation");
+        } catch { console.warn("Upload bytes retained for operator reconciliation"); }
+      } else console.warn("Upload bytes retained for operator reconciliation");
       throw error;
     }
 
@@ -403,7 +458,7 @@ export class AdminResourceService {
     if (!file) throw new NotFoundException("File not found");
     const resource = this.authorizedResource("files",user,"read");
     if (isOutOfListScope(resource,user,file)) throw new NotFoundException("File not found");
-    try { return {filename:file.filename, bytes:await new LocalStorage().read(file.path)}; }
+    try { return {filename:file.filename, bytes:await this.storage.read(file.path)}; }
     catch { throw new NotFoundException("File unavailable"); }
   }
 
