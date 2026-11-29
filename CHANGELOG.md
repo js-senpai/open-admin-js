@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (RC2 candidate)
+
+- API: require independent plugin API route/hook capabilities, reject duplicate registration, stage plugin startup, and restore displaced resource hooks on plugin removal. Trusted plugins are not sandboxed. See `docs/plugin-registration.md`.
+
 ## 0.2.0
 
 - CLI: hardened scaffold (git-safe `.gitignore`/`.env.example`, crypto JWT secrets, atomic generation).
