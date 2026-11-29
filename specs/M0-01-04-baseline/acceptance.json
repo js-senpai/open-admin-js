@@ -12,7 +12,8 @@
       "tests": [
         "scripts/ai/baseline.test.mjs",
         ".github/workflows/engineering-baseline.yml",
-        "scripts/ai/coverage-baseline.mjs"
+        "scripts/ai/coverage-baseline.mjs",
+        "scripts/ai/baseline-lib.mjs"
       ]
     },
     {

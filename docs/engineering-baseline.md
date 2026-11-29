@@ -18,9 +18,9 @@ Source baseline: main 65f93f7187af2cd1ad1724dc570f269644ca5f9c. No release initi
 | permissions | 100% | 89.28% |
 | storage | 100% | 68.75% |
 | mail | 0% | 100% |
-| api | not measured | not measured |
+| api | 41.87% | 64.89% |
 
-These are first-pass per-project numbers, not complete quality certification or proposed thresholds. Branch denominators can be small; consult coverage artifacts. admin-client, nest, payments have no separate test script. Prisma uses node:test; V8 runner did not measure it. notifications, queue and plugin-sdk passed type-shape tests and produced empty executable coverage. Other example projects and runtime packages are recorded in the run artifact. The coverage runner is being corrected and fresh acceptance remains pending.
+These are first-pass per-project numbers, not complete quality certification or proposed thresholds. Branch denominators can be small; consult coverage artifacts. admin-client, nest, payments have no separate test script. Prisma uses node:test; V8 runner did not measure it. notifications, queue and plugin-sdk passed type-shape tests and produced empty executable coverage. Other example projects and runtime packages are recorded in the run artifact. Follow-up [coverage job 141237679682](https://github.com/js-senpai/open-admin-js/actions/runs/46228132880/job/141237679682) confirmed the API measurement above after isolating the provider install. The remaining failure was the three type-only packages: V8 reports 0/0 lines/statements and synthetic fully covered branches/functions. The classification fix is pending fresh CI acceptance.
 
 ## Next
 M0-01 registry snapshot complete; release recovery is M1. M0-02 coverage rerun open. M0-03 automated policy evidence passed on a395c5d, final PR verification and actual Git hook/native agent checks open. M0-04 source graph complete; compatibility policy/ADR and branch protection require maintainer review. Local full checkout/tests NOT RUN. Proceed with M1 installation and recovery only after review; do not publish without owner approval.

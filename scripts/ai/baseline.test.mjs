@@ -51,3 +51,11 @@ test("empty coverage only qualifies for known type-only contracts, never a failu
   const covered={total:Object.fromEntries(["lines","branches","functions","statements"].map(k=>[k,{total:10,covered:5,pct:50}]))};
   assert.equal(coverageStatus("@openadminjs/queue",0,covered),"measured");
 });
+
+test("V8 synthetic fully covered branches/functions do not make type-only files executable",()=>{
+  const empty={total:{lines:{total:0,covered:0,pct:100},statements:{total:0,covered:0,pct:100},branches:{total:2,covered:2,pct:100},functions:{total:2,covered:2,pct:100}}};
+  assert.equal(coverageStatus("@openadminjs/plugin-sdk",0,empty),"not-applicable-type-only");
+  assert.equal(coverageStatus("@openadminjs/admin-client",0,empty),"report-missing");
+  assert.equal(coverageStatus("@openadminjs/plugin-sdk",0,{total:{...empty.total,branches:{total:2,covered:1,pct:50}}}),"report-missing");
+  assert.equal(coverageStatus("@openadminjs/plugin-sdk",0,{total:{lines:empty.total.lines,statements:empty.total.statements}}),"report-missing");
+});

@@ -48,6 +48,6 @@ const typeOnlyPackages = new Set(["@openadminjs/notifications","@openadminjs/que
 export function coverageStatus(name, exitCode, report) {
   if(exitCode!==0)return "test-failed";
   if(summarizeCoverage(report))return "measured";
-  if(typeOnlyPackages.has(name)&&["lines","branches","functions","statements"].every(k=>report?.total?.[k]?.total===0&&report.total[k].covered===0))return "not-applicable-type-only";
+  if(typeOnlyPackages.has(name)&&["lines","statements"].every(k=>report?.total?.[k]?.total===0&&report.total[k].covered===0)&&["branches","functions"].every(k=>Number.isInteger(report?.total?.[k]?.total)&&report.total[k].total>=0&&report.total[k].covered===report.total[k].total))return "not-applicable-type-only";
   return "report-missing";
 }

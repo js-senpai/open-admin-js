@@ -13,3 +13,5 @@ Scope: M0-01, M0-02 and M0-04. Read-only evidence; no release, dependency upgrad
 No percentage thresholds yet, no claim that workspace coverage includes external integration paths, no public publication or release promotion. The historical archive is the comparison target, not a rebuilt tarball.
 
 Coverage refinement: keep the frozen workspace dependency graph unchanged by installing the matching provider in a temporary external directory. Check the API's actual generated client import. A zero-denominator report is not a coverage percentage: only the three inspected type-only contract packages may be marked not applicable, and only after passing their tests and producing a complete empty report.
+
+Observed V8 edge case: type-only reports have zero lines/statements but may contain synthetic fully covered branch/function counters. Require both executable denominators to be zero and branch/function counters to be present, nonnegative and fully covered. Missing/incomplete reports still fail; real executable coverage takes precedence.
