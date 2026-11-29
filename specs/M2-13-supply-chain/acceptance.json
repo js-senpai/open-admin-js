@@ -27,6 +27,14 @@
       "tests": [
         "specs/M2-13-supply-chain/acceptance.md"
       ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "scripts/ai/audit-summary.test.mjs",
+        ".github/workflows/engineering-baseline.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
     }
   ]
 }
