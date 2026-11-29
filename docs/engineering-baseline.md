@@ -24,3 +24,5 @@ These are first-pass per-project numbers, not complete quality certification or 
 
 ## Next
 M0-01 registry snapshot complete; release recovery is M1. M0-02 baseline evidence complete (coverage is informational; test gaps remain). M0-03 automated policy evidence passed on a395c5d, real Git hook smoke tests passed Linux and Windows in [run 46229544860](https://github.com/js-senpai/open-admin-js/actions/runs/46229544860), 12/12 on each. Final PR verification, user-local activation and native agent integration remain open. M0-04 source graph complete; compatibility policy/ADR and branch protection require maintainer review. Local full checkout/tests NOT RUN. Proceed with M1 installation and recovery only after review; do not publish without owner approval.
+
+Follow-up: all four workflows passed at 3c40798 (CI 46229824130, policy 46229824132, diagnostics 46229824154, baseline 46229824139). M2-01 adds characterization suites for the three projects without separate test scripts plus actual mail tests; compare future measurements to this historical baseline, not a coverage threshold.

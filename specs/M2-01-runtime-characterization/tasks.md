@@ -1,5 +1,5 @@
 # Tasks
-- [ ] Nest policy/query/error characterization
-- [ ] Mail, payments, admin-client tests
-- [ ] CI and coverage integration
+- [x] Nest policy/query/error characterization
+- [x] Mail, payments, admin-client tests
+- [x] CI and coverage integration (implementation; verification pending)
 - [ ] Review measured coverage and security follow-ups

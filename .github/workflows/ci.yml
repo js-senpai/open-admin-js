@@ -78,6 +78,11 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Additional runtime contract tests
+        run: |
+          pnpm --dir packages/nest exec vitest run --config ../../scripts/ai/runtime-contracts.config.mjs
+          pnpm --dir packages/payments exec vitest run --config ../../scripts/ai/runtime-contracts.config.mjs
+          pnpm --dir packages/admin-client exec vitest run --config ../../scripts/ai/runtime-contracts.config.mjs
       - name: Prisma integration (validate + migrate deploy)
         run: |
           pnpm exec prisma validate --schema prisma/schema.prisma
