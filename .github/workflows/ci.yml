@@ -106,7 +106,7 @@ jobs:
       - run: pnpm build
       - run: pnpm security:check
       - name: Release advisory gate regression tests
-        run: node --test scripts/ai/audit-summary.test.mjs scripts/ai/release-audit.test.mjs
+        run: node --test scripts/ai/audit-summary.test.mjs scripts/ai/release-audit.test.mjs scripts/ai/scaffold-audit.test.mjs
       - name: Require clean release dependency audits
         if: ${{ github.event_name == 'workflow_dispatch' || inputs.release_security_gate }}
         run: node scripts/ai/release-audit.mjs
@@ -192,8 +192,13 @@ jobs:
         working-directory: ${{ runner.temp }}/it-app
         env:
           DATABASE_URL: ${{ matrix.url }}
+          OPENADMIN_RELEASE_SECURITY_GATE: ${{ github.event_name == 'workflow_dispatch' || inputs.release_security_gate }}
         run: |
+          set -euo pipefail
           pnpm install
+          if [[ "$OPENADMIN_RELEASE_SECURITY_GATE" == true ]]; then
+            node "$GITHUB_WORKSPACE/scripts/ai/scaffold-audit.mjs" "$PWD"
+          fi
           pnpm exec prisma validate --schema prisma/schema.prisma
           # migrate dev is interactive (fails non-interactively) and needs a shadow DB
           # (MySQL users often can't create one → P3014). Use the non-interactive path:
@@ -365,6 +370,7 @@ jobs:
       - name: Install CLI and scaffold using published-format runtime packages
         env:
           QA_ADMIN_PASSWORD: quality-test-passphrase-2026
+          OPENADMIN_RELEASE_SECURITY_GATE: ${{ github.event_name == 'workflow_dispatch' || inputs.release_security_gate }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/candidate"
@@ -381,6 +387,9 @@ jobs:
           "$RUNNER_TEMP/test-runner/node_modules/.bin/openadminjs" runtime --archives "$RUNNER_TEMP/runtime" --apply
           test ! -d packages/core
           pnpm install
+          if [[ "$OPENADMIN_RELEASE_SECURITY_GATE" == true ]]; then
+            node "$GITHUB_WORKSPACE/scripts/ai/scaffold-audit.mjs" "$PWD"
+          fi
           export DATABASE_URL=file:./dev.db
           pnpm db:init
           pnpm db:seed
