@@ -52,3 +52,5 @@ M2-03 bumps payments to 0.2.0-rc.2; unpublished CLI RC2 includes updated runtime
 M2-04 bumps mail to 0.2.0-rc.2. Built-in HTML templates escape placeholders and require HTTPS or loopback HTTP links; raw renderTemplate remains raw text substitution, not HTML sanitization. SMTP preserves address objects and rejects unsupported attachment access. RC2 candidates remain unpublished.
 
 M2-05 further hardens unpublished Nest/CLI RC2 query contracts. New request bounds and stricter scalar/operator/date validation are documented in specs/M2-05-query-boundary; historical RC1 recovery unchanged.
+
+M2-06 changes bundled API lifecycle semantics (unpublished CLI RC2). Lifecycle ctx.prisma is a transaction client; after hooks run before commit and may no longer perform independent external effects. See docs/resource-lifecycle-transactions.md. No runtime dependency or schema version change.

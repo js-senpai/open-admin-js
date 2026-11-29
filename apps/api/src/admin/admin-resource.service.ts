@@ -152,47 +152,39 @@ export class AdminResourceService {
 
     const payload = safeData(resource, data, "create", user);
     const hookUser = { id: user.id, email: user.email ?? "", permissions: user.permissions };
-    await runBeforeCreate(name, resource, hookUser, this.prisma, payload);
-    const validated = parseWritePayload(resource, "create", safeData(resource, payload, "create", user));
-    if (name === "notifications") validated.userId = user.id;
-
     const record = await this.prisma.$transaction(async (tx) => {
       const txDelegate = (tx as unknown as Record<string, PrismaDelegate>)[resource.model];
       if (!txDelegate) throw new NotFoundException({ message: "Prisma model not found", code: "MODEL_NOT_FOUND" });
+      await runBeforeCreate(name, resource, hookUser, tx, payload);
+      const validated = parseWritePayload(resource, "create", safeData(resource, payload, "create", user));
+      if (name === "notifications") validated.userId = user.id;
       const created = await txDelegate.create({ data: validated });
       await tx.auditLog.create({
         data: { userId: user.id, resource: name, resourceId: (created as { id?: string }).id, action: "create", before: Prisma.JsonNull, after: auditSnapshot(resource, created) as object }
       });
+      await runAfterCreate(name, resource, hookUser, tx, payload, created);
       return created;
     });
-
-    await runAfterCreate(name, resource, hookUser, this.prisma, payload, record);
     return sanitizeRecord(resource, record, user);
   }
 
   async update(name: string, id: string, data: Record<string, unknown>, user: UserContext) {
     const resource = this.authorizedResource(name, user, "update");
-    const delegate = this.delegate(resource);
-    const before = await delegate.findUnique({ where: { id } });
-    if (!before) throw new NotFoundException({ message: "Record not found", code: "NOT_FOUND" });
-    if (isOutOfListScope(resource, user, before)) {
-      throw new NotFoundException({ message: "Record not found", code: "NOT_FOUND" });
-    }
     const payload = safeData(resource, data, "edit", user);
     const hookUser = { id: user.id, email: user.email ?? "", permissions: user.permissions };
-    await runBeforeUpdate(name, resource, hookUser, this.prisma, id, payload);
-    const validated = parseWritePayload(resource, "edit", safeData(resource, payload, "edit", user));
     const scope = shouldApplyListScope(resource, user.permissions) ? listScopeWhereClause(resource, user.id) : undefined;
-
-    const jsonFields = Object.keys(validated).filter(field => resource.fields[field]?.type === "json");
     const record = await this.prisma.$transaction(async (tx) => {
       const txDelegate = (tx as unknown as Record<string, PrismaDelegate>)[resource.model];
       if (!txDelegate) throw new NotFoundException({ message: "Prisma model not found", code: "MODEL_NOT_FOUND" });
       const where = { id, ...(scope ?? {}), ...(systemScope(resource) ?? {}) };
-      let auditBefore = before;
+      const before = await txDelegate.findUnique({ where });
+      if (!before || isOutOfListScope(resource, user, before)) throw new NotFoundException({ message: "Record not found", code: "NOT_FOUND" });
+      await runBeforeUpdate(name, resource, hookUser, tx, id, payload);
+      const validated = parseWritePayload(resource, "edit", safeData(resource, payload, "edit", user));
+      const jsonFields = Object.keys(validated).filter(field => resource.fields[field]?.type === "json");
       if (jsonFields.length) {
-        // Re-read within the serializable write transaction so concurrent edits
-        // cannot silently replace values hidden by the generic read projection.
+        // A trusted hook can modify the row in the same transaction. Re-read
+        // before checking redacted JSON so its changes are not overwritten blindly.
         const current = await txDelegate.findUnique({ where });
         if (!current || isOutOfListScope(resource, user, current)) throw new NotFoundException("Record not found");
         const visible = sanitizeRecord(resource, current, user) as Record<string, unknown>;
@@ -201,45 +193,41 @@ export class AdminResourceService {
             throw new ForbiddenException({ message: "JSON contains hidden values; use an authorized dedicated editor", code: "JSON_REDACTED_WRITE_DENIED" });
           }
         }
-        auditBefore = current;
       }
       const updated = await txDelegate.update({ where, data: validated });
       await tx.auditLog.create({
-        data: { userId: user.id, resource: name, resourceId: id, action: "update", before: auditSnapshot(resource, auditBefore) as object, after: auditSnapshot(resource, updated) as object }
+        data: { userId: user.id, resource: name, resourceId: id, action: "update", before: auditSnapshot(resource, before) as object, after: auditSnapshot(resource, updated) as object }
       });
+      await runAfterUpdate(name, resource, hookUser, tx, id, payload, before, updated);
       return updated;
-    }, jsonFields.length ? { isolationLevel: "Serializable" } : undefined);
-
-    await runAfterUpdate(name, resource, hookUser, this.prisma, id, payload, before, record);
+    }, { isolationLevel: "Serializable" });
     return sanitizeRecord(resource, record, user);
   }
 
   async delete(name: string, id: string, user: UserContext) {
     const resource = this.authorizedResource(name, user, "delete");
-    const delegate = this.delegate(resource);
-    const before = await delegate.findUnique({ where: { id } });
-    if (!before) throw new NotFoundException({ message: "Record not found", code: "NOT_FOUND" });
-    if (isOutOfListScope(resource, user, before)) {
-      throw new NotFoundException({ message: "Record not found", code: "NOT_FOUND" });
-    }
     const hookUser = { id: user.id, email: user.email ?? "", permissions: user.permissions };
-    await runBeforeDelete(name, resource, hookUser, this.prisma, id);
-
-    await this.prisma.$transaction(async (tx) => {
+    const before = await this.prisma.$transaction(async (tx) => {
       const txDelegate = (tx as unknown as Record<string, PrismaDelegate>)[resource.model];
       if (!txDelegate) throw new NotFoundException({ message: "Prisma model not found", code: "MODEL_NOT_FOUND" });
       const scope = shouldApplyListScope(resource, user.permissions) ? listScopeWhereClause(resource, user.id) : undefined;
-      await txDelegate.delete({ where: { id, ...(scope ?? {}), ...(systemScope(resource) ?? {}) } });
+      const where = { id, ...(scope ?? {}), ...(systemScope(resource) ?? {}) };
+      const current = await txDelegate.findUnique({ where });
+      if (!current || isOutOfListScope(resource, user, current)) throw new NotFoundException({ message: "Record not found", code: "NOT_FOUND" });
+      await runBeforeDelete(name, resource, hookUser, tx, id);
+      await txDelegate.delete({ where });
       await tx.auditLog.create({
-        data: { userId: user.id, resource: name, resourceId: id, action: "delete", before: auditSnapshot(resource, before) as object, after: Prisma.JsonNull }
+        data: { userId: user.id, resource: name, resourceId: id, action: "delete", before: auditSnapshot(resource, current) as object, after: Prisma.JsonNull }
       });
-    });
+      await runAfterDelete(name, resource, hookUser, tx, id);
+      return current;
+    }, { isolationLevel: "Serializable" });
 
+    // Filesystem operations are not transactional: only remove bytes after commit.
     if (name === "files") {
       const path = String((before as Record<string,unknown>).path ?? "");
       await new LocalStorage().delete(path).catch(() => console.warn("Storage cleanup requires operator review", id));
     }
-    await runAfterDelete(name, resource, hookUser, this.prisma, id);
     return { ok: true };
   }
 
