@@ -15,7 +15,7 @@ try{
   assert.equal(createHash("sha256").update(readFileSync(archive)).digest("hex"),entry.sha256);
   dependencies[name]="file:"+archive;
  }
- writeFileSync(join(cwd,"package.json"),JSON.stringify({private:true,type:"module",dependencies}));
+ writeFileSync(join(cwd,"package.json"),JSON.stringify({name:"openadminjs-runtime-consumer-fixture",version:"0.0.0",private:true,type:"module",dependencies}));
  const install=spawnSync("npm",["install","--ignore-scripts","--no-audit","--no-fund"],{cwd,stdio:"inherit"});
  assert.equal(install.status,0);
  writeFileSync(join(cwd,"smoke.mjs"),readFileSync(new URL("./runtime-consumer.mjs",import.meta.url)));
