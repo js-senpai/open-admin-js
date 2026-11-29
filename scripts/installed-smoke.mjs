@@ -130,10 +130,17 @@ try {
   assert((await request("/admin/resources/posts/" + id, "DELETE", undefined, accessToken)).ok);
   const uploaded = await request("/admin/resources/files/upload","POST",{filename:"smoke.txt",mimeType:"text/plain",contentBase64:Buffer.from("storage smoke").toString("base64")},accessToken);
   assert(uploaded.ok,"Upload failed: "+uploaded.status);
+  for (const invalid of [
+    {filename:"mismatch.pdf",mimeType:"text/plain",contentBase64:"aGk="},
+    {filename:"invalid.txt",mimeType:"text/plain",contentBase64:"aGl="},
+    {filename:"../invalid.txt",mimeType:"text/plain",contentBase64:"aGk="}
+  ]) assert.equal((await request("/admin/resources/files/upload","POST",invalid,accessToken)).status,400);
   const fileId=uploaded.data.id;
   assert(fileId);
   const downloaded=await fetch(api+"/admin/resources/files/"+fileId+"/download",{headers:{authorization:"Bearer "+accessToken}});
   assert(downloaded.ok && await downloaded.text()==="storage smoke","Private file roundtrip failed");
+  assert.equal(downloaded.headers.get("cache-control"),"no-store");
+  assert.match(downloaded.headers.get("content-disposition") || "",/^attachment;/i);
   assert.equal((await fetch(api+"/admin/resources/files/"+fileId+"/download")).status,401);
   assert((await request("/admin/resources/files/"+fileId,"DELETE",undefined,accessToken)).ok);
   const token=await request("/admin/resources/api-tokens","POST",{name:"smoke",scopes:["posts.read"]},accessToken);

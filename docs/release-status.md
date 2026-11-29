@@ -58,3 +58,5 @@ M2-06 changes bundled API lifecycle semantics (unpublished CLI RC2). Lifecycle c
 M2-07 hardens the bundled admin BFF contract in unpublished CLI RC2. Only JSON and dedicated file attachments are supported; custom plugin routes returning active HTML or other media need a separate isolated delivery route. No npm publication.
 
 M2-08 adds bounded authentication proxy requests/responses (login 16 KiB/15s; upstream JSON 64 KiB/30s), safe token checks, generic error responses, no-store/no-referrer and defensive OIDC callback validation. Prior BFF test constructor type fixed. Combined CI pending; no production IdP/SMTP/payment acceptance or publication. See docs/m2-security-review.md.
+
+M2-10 bumps storage to 0.2.0-rc.2; unpublished CLI RC2 picks up the new exact version. Historical RC1 integrity recovery unchanged.

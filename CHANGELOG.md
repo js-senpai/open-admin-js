@@ -2,6 +2,8 @@
 
 ## Unreleased (RC2 candidate)
 
+- Storage: bounded reads, canonical upload validation, matching file extensions/MIME, validated media transforms and explicit post-commit hook failure semantics. Storage runtime RC2 is unpublished.
+
 - API: require independent plugin API route/hook capabilities, reject duplicate registration, stage plugin startup, and restore displaced resource hooks on plugin removal. Trusted plugins are not sandboxed. See `docs/plugin-registration.md`.
 
 ## 0.2.0

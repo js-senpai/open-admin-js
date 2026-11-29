@@ -34,3 +34,5 @@ M2-07: bounded BFF body size/time, strict content length, path/query limits, cli
 M2-08 adds bounded authentication proxy requests/responses (login 16 KiB/15s; upstream JSON 64 KiB/30s), safe token checks, generic error responses, no-store/no-referrer and defensive OIDC callback validation. Prior BFF test constructor type fixed. Combined CI pending; no production IdP/SMTP/payment acceptance or publication. See docs/m2-security-review.md.
 
 M2-09: trusted plugin registration now checks mixed API surfaces independently, stages registration until startup succeeds, rejects duplicate IDs and reserves the core source; replacement chains are restored on removal. Shutdown, external side effects, dispatch authorization, package format and full capability conformance remain open. CI evidence pending. See docs/plugin-registration.md.
+
+M2-10: API upload validation before and after media transforms, exact size and metadata, nonfatal post-commit hooks, bounded local reads and hard-link rejection; storage RC2 unpublished. See docs/storage-security.md. CI pending; backup/restore, durable cleanup, quota and malware scanning remain separate.

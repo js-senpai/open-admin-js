@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { defaultFileValidation, LocalStorage } from "@openadminjs/storage";
+import { LocalStorage } from "@openadminjs/storage";
+import { validateUpload } from "./upload-validation";
 import type { ResourceConfig } from "@openadminjs/core";
 import {
   listScopeWhereClause,
@@ -349,68 +350,44 @@ export class AdminResourceService {
   ): Promise<Record<string, unknown>> {
     this.authorizedResource("files", user, "create");
     if (input.targetPath !== undefined) throw new BadRequestException({ message: "Custom upload paths are not allowed", code: "UPLOAD_PATH_INVALID" });
-    const filename = String(input.filename ?? "").trim();
-    const mimeType = String(input.mimeType ?? "").trim().toLowerCase();
-    const rawBase64 = String(input.contentBase64 ?? "").trim();
-    if (!filename || !mimeType || !rawBase64) {
-      throw new BadRequestException({ message: "filename, mimeType and contentBase64 are required", code: "UPLOAD_INVALID" });
-    }
-    if (!defaultFileValidation.mimeTypes.includes(mimeType)) {
-      throw new BadRequestException({ message: "MIME type is not allowed", code: "UPLOAD_MIME_DENIED" });
-    }
-
-    if (rawBase64.length > Math.ceil(defaultFileValidation.maxSizeBytes / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(rawBase64) || rawBase64.length % 4 !== 0) throw new BadRequestException("Invalid or oversized base64");
-    let contentBase64 = rawBase64;
-    for (const mediaHook of pluginRuntime.getMediaHooks()) {
-      await mediaHook.beforeStore?.({
-        filename,
-        mimeType,
-        size: Math.floor((contentBase64.length * 3) / 4),
-        contentBase64,
-        user: { ...user, email: user.email ?? "" }
-      });
-      const transformed = await mediaHook.transform?.({
-        filename,
-        mimeType,
-        contentBase64,
-        user: { ...user, email: user.email ?? "" }
-      });
-      if (transformed) {
-        contentBase64 = transformed.contentBase64;
+    let current = validateUpload(input);
+    const mediaHooks = pluginRuntime.getMediaHooks();
+    const hookUser = { ...user, email: user.email ?? "" };
+    for (const mediaHook of mediaHooks) {
+      const { filename, mimeType, contentBase64, bytes } = current;
+      await mediaHook.beforeStore?.({ filename, mimeType, size: bytes.length, contentBase64, user: hookUser });
+      const transformed = await mediaHook.transform?.({ filename, mimeType, contentBase64, user: hookUser });
+      if (transformed !== undefined) {
+        if (!transformed || typeof transformed !== "object") throw new BadRequestException("Invalid media transformation");
+        current = validateUpload({
+          filename: transformed.filename === undefined ? filename : transformed.filename,
+          mimeType: transformed.mimeType === undefined ? mimeType : transformed.mimeType,
+          contentBase64: transformed.contentBase64
+        });
       }
     }
 
-    const fileBuffer = Buffer.from(contentBase64, "base64");
-    if (fileBuffer.byteLength > defaultFileValidation.maxSizeBytes) {
-      throw new BadRequestException({ message: "File is too large", code: "UPLOAD_TOO_LARGE" });
-    }
-
-    const signatures: Record<string, (buffer: Buffer) => boolean> = {
-      "image/png": b => b.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])),
-      "image/jpeg": b => b[0] === 255 && b[1] === 216 && b[2] === 255,
-      "image/webp": b => b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP",
-      "application/pdf": b => b.toString("ascii", 0, 5) === "%PDF-",
-      "text/plain": b => !b.includes(0)
-    };
-    if (!signatures[mimeType]?.(fileBuffer)) throw new BadRequestException("File content does not match MIME type");
+    const { filename, mimeType, bytes } = current;
     const storage = new LocalStorage();
-    const stored = await storage.put(fileBuffer,{filename,path:"",mimeType,size:fileBuffer.length});
+    const stored = await storage.put(bytes, { filename, path: "", mimeType, size: bytes.length });
     let record: unknown;
     try {
       record = await this.createRecord("files", stored, user);
     } catch (error) {
-      await storage.delete(stored.path).catch(()=>undefined);
+      await storage.delete(stored.path).catch(() => console.warn("Upload cleanup requires operator review"));
       throw error;
     }
 
-    for (const mediaHook of pluginRuntime.getMediaHooks()) {
-      await mediaHook.afterStore?.({
-        fileId: String((record as Record<string, unknown>).id ?? ""),
-        filename,
-        mimeType,
-        size: fileBuffer.byteLength,
-        user: { ...user, email: user.email ?? "" }
-      });
+    for (const mediaHook of mediaHooks) {
+      try {
+        await mediaHook.afterStore?.({
+          fileId: String((record as Record<string, unknown>).id ?? ""),
+          filename, mimeType, size: bytes.length, user: hookUser
+        });
+      } catch {
+        // The file and metadata are committed. Reporting a failed upload would invite duplicates.
+        console.warn("Post-commit media hook failed; operator review required");
+      }
     }
 
     return record as Record<string, unknown>;

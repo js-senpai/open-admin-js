@@ -41,16 +41,29 @@ export class LocalStorage implements StorageDriver {
     const path = "uploads/" + randomBytes(24).toString("hex");
     const target = await this.location(path);
     const handle = await open(target, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-    try { await handle.writeFile(file); } catch(e) { await handle.close(); await unlink(target).catch(()=>undefined); throw e; }
-    await handle.close();
+    try {
+      try { await handle.writeFile(file); }
+      finally { await handle.close(); }
+    } catch (error) {
+      await unlink(target).catch(() => undefined);
+      throw error;
+    }
     return {...meta,path,size:file.length};
   }
   async read(path: string): Promise<Buffer> {
     const handle = await open(await this.location(path), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const stat = await handle.stat();
-      if (!stat.isFile() || stat.size > defaultFileValidation.maxSizeBytes) throw new Error("Invalid stored object");
-      return await handle.readFile();
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > defaultFileValidation.maxSizeBytes) throw new Error("Invalid stored object");
+      const bytes = Buffer.alloc(stat.size + 1);
+      let length = 0;
+      while (length < bytes.length) {
+        const { bytesRead } = await handle.read(bytes, length, bytes.length - length, length);
+        if (!bytesRead) break;
+        length += bytesRead;
+      }
+      if (length !== stat.size) throw new Error("Stored object length changed");
+      return bytes.subarray(0, length);
     } finally { await handle.close(); }
   }
   async delete(path: string): Promise<void> {
