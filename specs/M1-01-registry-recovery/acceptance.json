@@ -1,0 +1,30 @@
+{
+  "id": "M1-01",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "scripts/ai/recovery.test.mjs"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "scripts/ai/recovery.test.mjs"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "scripts/ai/recovery.test.mjs",
+        "scripts/ai/registry-consumer.mjs"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        ".github/workflows/engineering-baseline.yml"
+      ]
+    }
+  ]
+}
