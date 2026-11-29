@@ -42,3 +42,7 @@ First preflight result: [run 46228609800, registry job](https://github.com/js-se
 CLI generation is tested independently of missing runtime packages: CI installs the exact verified public CLI only, generates pnpm/npm/yarn projects with --runtime registry --no-install, and verifies root/dependency pins, aliases, overrides and absent runtime source/archive paths. A passing generation check does not imply the generated project can install or run. Registry consumer lock verification also rejects mismatched nested copies of candidate packages.
 
 Published CLI generation verified in [run 46229824139](https://github.com/js-senpai/open-admin-js/actions/runs/46229824139/job/141242911352): 14/14 policy and recovery tests passed; pnpm, npm and Yarn registry generation-only passed. Runtime install remains blocked on the same three absent versions. No publication performed.
+
+## Source RC2 versus historical RC1
+
+M2-02 changes Nest response/settings policy; its version is bumped to 0.2.0-rc.2 and the CLI bundle to 0.3.0-rc.2. These source candidates are not published. The read-only recovery workflow deliberately continues auditing the original RC1 versions from run 45856669005; registry.json separately records current sourceVersions. A matching historical archive does not validate RC2. Do not publish RC1 as a security fix or promote RC2 before a separate complete release acceptance and owner approval.

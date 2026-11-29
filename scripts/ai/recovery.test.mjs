@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { recoveryPlan, verifyConsumerLock } from "./recovery-lib.mjs";
-import { runtimeNames } from "./baseline-lib.mjs";
+import { runtimeNames, historicalCandidate } from "./baseline-lib.mjs";
 import { validateScaffoldContract } from "./scaffold-contract.mjs";
 
 function fixture(missing=["resource","core","auth"]) {
@@ -67,4 +67,10 @@ test("registry scaffold contract detects local references, aliases and copied so
     x=>{x.paths["@openadminjs/*"]=["packages/*/src/index.ts"];},
     x=>{x.localPaths=["packages/core"];}
   ]){const x=fixture();mutate(x);assert.throws(()=>validateScaffoldContract(x,versions));}
+});
+
+test("historical recovery is independent of evolving source versions",()=>{
+  const f=fixture();f.report.sourceVersions={openadminjs:"0.3.0-rc.2","@openadminjs/nest":"0.2.0-rc.2"};
+  assert.equal(historicalCandidate.openadminjs,"0.3.0-rc.1");
+  assert.equal(recoveryPlan(f.report,f.manifest).packages.find(p=>p.name==="@openadminjs/nest").version,"0.2.0-rc.1");
 });

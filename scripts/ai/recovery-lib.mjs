@@ -1,7 +1,7 @@
-import { runtimeNames, graphOrder } from "./baseline-lib.mjs";
-const runtimeVersion="0.2.0-rc.1", cliVersion="0.3.0-rc.1";
+import { runtimeNames, graphOrder, historicalCandidate } from "./baseline-lib.mjs";
+const runtimeVersion=historicalCandidate["@openadminjs/core"];
 const runtime=runtimeNames.map(n=>"@openadminjs/"+n);
-const versions=Object.fromEntries([["openadminjs",cliVersion],...runtime.map(n=>[n,runtimeVersion])]);
+const versions=historicalCandidate;
 const recoverable=new Set(["resource","core","auth"].map(n=>"@openadminjs/"+n));
 function integrity(value) {
   return typeof value==="string"&&/^sha512-[A-Za-z0-9+/]{86}==$/.test(value);

@@ -1,6 +1,6 @@
 # Compatibility and public contracts (candidate)
 
-Support claims must be backed by the installed version and actual CI, not merely a source branch. Current candidate: CLI 0.3.0-rc.1, thirteen runtime packages initially 0.2.0-rc.1.
+Support claims must be backed by the installed version and actual CI, not merely a source branch. Historical registry candidate: CLI 0.3.0-rc.1, thirteen runtime packages 0.2.0-rc.1. Current source candidate: CLI 0.3.0-rc.2 and nest 0.2.0-rc.2; other runtime versions unchanged. RC2 is unpublished and not yet accepted.
 
 | Dimension | Tested or proposed boundary |
 | --- | --- |

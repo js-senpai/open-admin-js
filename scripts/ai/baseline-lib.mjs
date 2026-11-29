@@ -51,3 +51,6 @@ export function coverageStatus(name, exitCode, report) {
   if(typeOnlyPackages.has(name)&&["lines","statements"].every(k=>report?.total?.[k]?.total===0&&report.total[k].covered===0)&&["branches","functions"].every(k=>Number.isInteger(report?.total?.[k]?.total)&&report.total[k].total>=0&&report.total[k].covered===report.total[k].total))return "not-applicable-type-only";
   return "report-missing";
 }
+
+// Original tested archives from run 45856669005, not the evolving source version.
+export const historicalCandidate = Object.freeze({openadminjs:"0.3.0-rc.1",...Object.fromEntries(runtimeNames.map(n=>["@openadminjs/"+n,"0.2.0-rc.1"]))});
