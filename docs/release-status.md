@@ -46,3 +46,5 @@ Published CLI generation verified in [run 46229824139](https://github.com/js-sen
 ## Source RC2 versus historical RC1
 
 M2-02 changes Nest response/settings policy; its version is bumped to 0.2.0-rc.2 and the CLI bundle to 0.3.0-rc.2. These source candidates are not published. The read-only recovery workflow deliberately continues auditing the original RC1 versions from run 45856669005; registry.json separately records current sourceVersions. A matching historical archive does not validate RC2. Do not publish RC1 as a security fix or promote RC2 before a separate complete release acceptance and owner approval.
+
+M2-03 bumps payments to 0.2.0-rc.2; unpublished CLI RC2 includes updated runtime pins. Payment validation changes are incompatible with previously accepted unsafe input; RC1 registry recovery remains historical and does not ship these fixes.

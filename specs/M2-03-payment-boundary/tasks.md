@@ -1,5 +1,5 @@
 # Tasks
-- [ ] Regression tests
-- [ ] Runtime hardening
-- [ ] Version and documentation
+- [x] Regression tests (authored)
+- [x] Runtime hardening (implemented)
+- [x] Version and documentation
 - [ ] CI evidence
