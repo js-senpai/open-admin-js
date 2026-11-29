@@ -255,9 +255,11 @@ jobs:
           fi
           grep -q '^package/dist/index.js$' contents.txt
       - name: Generate CLI candidate SBOM
+        env:
+          OPENADMIN_RELEASE_SECURITY_GATE: ${{ github.event_name == 'workflow_dispatch' || inputs.release_security_gate }}
         run: |
           set -euo pipefail
-          node --test scripts/ai/artifact-sbom.test.mjs
+          node --test scripts/ai/artifact-sbom.test.mjs scripts/ai/consumer-audit.test.mjs
           cd "$RUNNER_TEMP/candidate"
           sha256sum -c SHA256SUMS
           version=$(tar -xOzf ./*.tgz package/package.json | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>console.log(JSON.parse(s).version))')
@@ -286,6 +288,8 @@ jobs:
       - run: node --test scripts/ai/runtime-artifacts.test.mjs scripts/ai/runtime-members.test.mjs scripts/ai/artifact-sbom.test.mjs
       - run: node scripts/pack-runtime.mjs
       - run: node scripts/test-runtime.mjs
+        env:
+          OPENADMIN_RELEASE_SECURITY_GATE: ${{ github.event_name == 'workflow_dispatch' || inputs.release_security_gate }}
       - run: node scripts/test-schema-profiles.mjs
       - run: node scripts/schema.mjs check
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

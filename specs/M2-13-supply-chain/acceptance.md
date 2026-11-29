@@ -28,3 +28,5 @@
 - AC-13: authored regression fixtures; RED missing implementation in local Node 22.16.0. Release-side acceptance pending.
 
 - AC-13: GREEN 4/4 standalone Node 22.16.0 regression tests; missing pnpm returned exit 1 with both scopes unavailable. Exact-head e5e887d CI 46261488464, agent 46261488404 and diagnostics 46261488428 passed; baseline 46261488398 failed. New workflow and real registry audit not executed locally; DNS and pnpm unavailable. No dispatch, publication or stage.
+
+- AC-14: standalone Node 22.16.0 RED missing module, GREEN 5/5 fixtures; npm 10.9.2 help confirms package-lock-only audit support. Actual CLI/runtime registry audit and release workflow acceptance NOT RUN locally (GitHub/npm DNS unavailable, pnpm absent). Prior exact head ffd6b9e: CI 46262508184, agent 46262508215 and diagnostics 46262508195 passed; baseline 46262508193 failed both audit steps. No manual dispatch or release.

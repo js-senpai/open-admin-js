@@ -4,6 +4,7 @@ import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
 import { projectArtifactSbom } from "./ai/artifact-sbom.mjs";
+import { requireCleanConsumerAudit } from "./ai/consumer-audit.mjs";
 import { verifyRuntimeArtifacts } from "./ai/runtime-artifacts.mjs";
 const dir=resolve(process.argv[2]||"runtime-artifacts");
 const { manifest, files }=verifyRuntimeArtifacts(dir);
@@ -14,6 +15,7 @@ try{
  writeFileSync(join(cwd,"package.json"),JSON.stringify({name:"openadminjs-runtime-consumer-fixture",version:"0.0.0",private:true,type:"module",dependencies}));
  const install=spawnSync("npm",["install","--ignore-scripts","--no-audit","--no-fund"],{cwd,stdio:"inherit"});
  assert.equal(install.status,0);
+ if(process.env.OPENADMIN_RELEASE_SECURITY_GATE==="true") requireCleanConsumerAudit(cwd);
  writeFileSync(join(cwd,"smoke.mjs"),readFileSync(new URL("./runtime-consumer.mjs",import.meta.url)));
  const result=spawnSync(process.execPath,["smoke.mjs"],{cwd,stdio:"inherit"});assert.equal(result.status,0);
  // Inventory the installed combined consumer rather than the workspace.
