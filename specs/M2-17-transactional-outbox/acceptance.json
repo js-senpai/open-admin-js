@@ -35,6 +35,21 @@
         "apps/api/src/store/payment/payment-reconciliation.test.ts",
         "docs/queue-reliability.md"
       ]
+    },
+    {
+      "id": "AC-06",
+      "tests": [
+        "apps/api/src/admin/storage-cleanup.test.ts",
+        "apps/api/src/admin/admin-resource.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-07",
+      "tests": [
+        "apps/api/src/admin/resource-transactions.integration.test.ts",
+        "docs/storage-security.md",
+        ".github/workflows/ci.yml"
+      ]
     }
   ]
 }
