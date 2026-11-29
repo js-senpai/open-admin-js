@@ -1,0 +1,37 @@
+{
+  "id": "M0-01",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "scripts/ai/baseline.test.mjs"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "scripts/ai/baseline.test.mjs",
+        ".github/workflows/engineering-baseline.yml"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "scripts/ai/baseline.test.mjs",
+        "docs/compatibility.md"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        ".github/workflows/engineering-baseline.yml"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "docs/engineering-baseline.md"
+      ]
+    }
+  ]
+}
