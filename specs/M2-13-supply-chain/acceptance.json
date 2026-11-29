@@ -63,6 +63,15 @@
         ".github/workflows/ci.yml",
         "specs/M2-13-supply-chain/acceptance.md"
       ]
+    },
+    {
+      "id": "AC-09",
+      "tests": [
+        "scripts/ai/secret-history.test.mjs",
+        "scripts/ai/secret-history.mjs",
+        ".github/workflows/quality-gates.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
     }
   ]
 }
