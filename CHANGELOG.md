@@ -2,6 +2,8 @@
 
 ## Unreleased (RC2 candidate)
 
+- Queue: persist maintenance dispatch intent before Redis, reconcile pending work after Redis loss and stop at durable terminal evidence. Demo only; not exactly-once business delivery.
+
 - Authentication: serialize credential-bound session issuance and password resets, roll back failed refresh signing, support refresh-credential revocation without rotation, and share secure admin cookie options.
 
 - Security: enforce exact HTTP permission slugs and explicit handler opt-in for personal read-only API tokens; share issuance and live scope filtering. No schema or seed changes.

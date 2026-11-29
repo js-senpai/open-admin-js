@@ -1,3 +1,3 @@
 # Acceptance
 
-Pending implementation and execution. No release approval. Previous exact head 613c6ba: CI 46271766820, agent 46271766733 and diagnostics 46271766740 succeeded; baseline 46271766787 failed. Local checkout DNS and pnpm unavailable.
+Previous exact head 613c6ba: CI 46271766820, agent 46271766733 and diagnostics 46271766740 succeeded; baseline 46271766787 failed. AC-01/02: authored nine QueueService regression cases. AC-03: two disposable Redis/PostgreSQL integration scenarios, including lost acknowledged waiting job and new producer recovery. Existing CI integration step covers both. Full test execution NOT RUN locally: checkout DNS unavailable, pnpm absent. New exact-head CI required; no manual rerun. AC-04: proposed ADR and external-effect boundary notes; general business outbox and live provider reconciliation remain open. No release approval.
