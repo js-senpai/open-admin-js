@@ -1,4 +1,4 @@
-import { UseGuards } from "@nestjs/common";
+import { Inject, UseGuards } from "@nestjs/common";
 import { Args, Context, Query, Resolver } from "@nestjs/graphql";
 import { GraphQLJSON } from "graphql-scalars";
 import { AdminResourceService } from "../admin/admin-resource.service";
@@ -15,7 +15,7 @@ type GqlAuthContext = { req: { user: RequestUser } };
 @UseGuards(AuthGuard)
 @RequireAuthRealm("admin")
 export class AdminResourcesResolver {
-  constructor(private readonly adminResources: AdminResourceService) {}
+  constructor(@Inject(AdminResourceService) private readonly adminResources: AdminResourceService) {}
 
   private flattenFilters(input: unknown): Record<string, unknown> {
     if (!input || typeof input !== "object" || Array.isArray(input)) return {};
