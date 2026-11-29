@@ -47,3 +47,7 @@ See https://docs.npmjs.com/trusted-publishers/ and https://docs.npmjs.com/cli/v1
 Check existing versions with `npm view openadminjs versions --json` and equivalent commands for runtime packages. Use new versions for changed content and dependent packages whose packed dependency versions change. Merge the reviewed changes into main. Start publish-runtime.yml with publish=true, packages=all (or a compatible selection), dist_tag=next for prereleases; then publish-cli.yml with publish=true. The CLI selects next for prereleases and latest for stable versions. Runtime release rejects prereleases tagged latest.
 
 If a dependency is missing, register and release it first. If npm returns E404 or ENEEDAUTH, verify package ownership, exact workflow filename, environment and trust status, allowed npm publish action and npm version. Check published versions and provenance before revoking unused legacy npm tokens and deleting NPM_TOKEN from GitHub repository/environment secrets. GitHub reruns of old commits do not pick up new workflow definitions.
+
+## Partial RC recovery
+
+Do not re-run a broad publication just because some versions are missing. Read [verified release status](release-status.md). Preserve original tested bytes and check existing registry integrity before selecting a recovery plan. The operator must confirm per-package trusted publishers and environment approvals; no automatic publication is authorized by a successful read-only audit.

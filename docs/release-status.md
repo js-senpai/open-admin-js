@@ -1,0 +1,34 @@
+# Verified release status — 2026-11-29
+
+Snapshot, not a live registry feed. Evidence: [registry audit run 46215993029](https://github.com/js-senpai/open-admin-js/actions/runs/46215993029/job/141200144998), PR #49 head a395c5d. Original archives from successful CI/publish run [45856669005](https://github.com/js-senpai/open-admin-js/actions/runs/45856669005) were downloaded, checked against SHA-256 manifests and compared with public registry dist.integrity (SHA-512).
+
+| Package | Candidate | latest | next | Integrity |
+| --- | --- | --- | --- | --- |
+| openadminjs | 0.3.0-rc.1 | 0.2.0 | 0.3.0-rc.1 | match |
+| @openadminjs/resource | 0.2.0-rc.1 | 0.0.0-stage | absent | not public |
+| @openadminjs/core | 0.2.0-rc.1 | 0.0.0-stage | absent | not public |
+| @openadminjs/auth | 0.2.0-rc.1 | 0.0.0-stage | absent | not public |
+| @openadminjs/permissions | 0.2.0-rc.1 | 0.0.0-stage | 0.2.0-rc.1 | match |
+| @openadminjs/plugin-sdk | 0.2.0-rc.1 | 0.0.0-stage | 0.2.0-rc.1 | match |
+| @openadminjs/storage | 0.2.0-rc.1 | 0.0.0-stage | 0.2.0-rc.1 | match |
+| @openadminjs/queue | 0.2.0-rc.1 | 0.0.0-stage | 0.2.0-rc.1 | match |
+| @openadminjs/notifications | 0.2.0-rc.1 | 0.0.0-stage | 0.2.0-rc.1 | match |
+| @openadminjs/mail | 0.2.0-rc.1 | 0.0.0-stage | 0.2.0-rc.1 | match |
+| @openadminjs/payments | 0.2.0-rc.1 | 0.0.0-stage | 0.2.0-rc.1 | match |
+| @openadminjs/nest | 0.2.0-rc.1 | 0.0.0-stage | 0.2.0-rc.1 | match |
+| @openadminjs/admin-client | 0.2.0-rc.1 | 0.0.0-stage | 0.2.0-rc.1 | match |
+| @openadminjs/prisma | 0.2.0-rc.1 | 0.0.0-stage | 0.2.0-rc.1 | match |
+
+## Consumer guidance
+
+The stable CLI channel is distinct from V2. The V2 runtime registry set is incomplete; do not recommend registry mode or unqualified runtime installs. Source and verified local-archive mode are the candidate testing paths. Presence of a version is not proof that dependency closure installs. In particular core requires resource, and plugin-sdk and nest require core.
+
+## M1 recovery checklist (operator approval required)
+
+1. Re-query registry and verify the original historical archives have not expired. Confirm existing versions match; stop on any integrity mismatch, unavailable response or missing reference archive.
+2. Inspect the package-specific trusted publisher configuration and permissions for resource, core and auth. Registry metadata cannot establish why these versions are missing.
+3. Review a main-only approved recovery workflow using the original checksummed archives, not a rebuild presumed byte-identical. Select only the still-missing versions; resource precedes core. Never republish existing immutable versions or promote prereleases to latest.
+4. After explicit approval, use the approved publication path and verify every exact version, integrity and next tag; then exercise a clean registry-based consumer and generated project. Existing publisher supports selection but its ordinary workflow rebuilds artifacts; review original-artifact recovery before executing.
+5. Leave stage placeholders/latest unchanged until a separate stable release is reviewed. Update docs, release notes and llms.txt after actual acceptance.
+
+No npm publication, tag changes, token configuration, or deployment were performed by this audit.

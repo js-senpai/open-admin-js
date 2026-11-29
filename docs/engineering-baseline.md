@@ -1,7 +1,26 @@
-# M0 baseline — 2026-11-29
+# M0 engineering baseline — 2026-11-29
 
-Source: main at 65f93f7187af2cd1ad1724dc570f269644ca5f9c. Existing CI run 45852329546 succeeded; CLI publish run 45856669005 succeeded; runtime bootstrap run 45854956092 succeeded (stage only, not public npm availability). Public registry tags/integrity NOT VERIFIED. GitHub releases were empty at audit time. No release was initiated during M0.
+Source baseline: main 65f93f7187af2cd1ad1724dc570f269644ca5f9c. No release initiated during this work.
 
-Local clean checkout, frozen install, full test/coverage and DB/browser baseline: NOT RUN (GitHub DNS unavailable in executor, pnpm and Docker absent). Existing CI is historical evidence, not a new execution. M0-01 and M0-02 remain open; next obtain registry evidence and measure coverage using an isolated CI runner. M0-04 dependency graph and compatibility matrix remain open.
+## Observed evidence
 
-Current working direction: M0-03 portable agent governance; M1 installation/release, M2 security/reliability, M3 DX, M4 documentation/SEO, M5 launch, M6 ecosystem. Review actual PR results before closing M0-03.
+- PR #49 head a395c5d: [full CI](https://github.com/js-senpai/open-admin-js/actions/runs/46215992975), [agent policy Linux and Windows](https://github.com/js-senpai/open-admin-js/actions/runs/46215992985), and [security diagnostics](https://github.com/js-senpai/open-admin-js/actions/runs/46215992969) passed.
+- [Registry and graph job](https://github.com/js-senpai/open-admin-js/actions/runs/46215993029/job/141200144998): five baseline tests passed, 11 candidate archives matched npm integrity, three runtime versions missing. See [release status](release-status.md). Graph discovered 25 workspace projects without cycles or unresolved scoped internal dependencies.
+- [Coverage job](https://github.com/js-senpai/open-admin-js/actions/runs/46215993029/job/141200144767): frozen install passed; partial project metrics recorded below. API instrumentation failed to load its Prisma client after temporary pnpm add changed the peer layout. The ordinary API CI passed all 22 suites. Coverage is not an aggregate of installed-artifact integration tests.
+
+| Project | Lines | Branches |
+| --- | ---: | ---: |
+| admin | 5.26% | 68.54% |
+| web | 19.73% | 38.09% |
+| brand | 25.92% | 0% |
+| CLI | 59.31% | 71.45% |
+| resource | 67.59% | 68.49% |
+| permissions | 100% | 89.28% |
+| storage | 100% | 68.75% |
+| mail | 0% | 100% |
+| api | not measured | not measured |
+
+These are first-pass per-project numbers, not complete quality certification or proposed thresholds. Branch denominators can be small; consult coverage artifacts. admin-client, nest, payments have no separate test script. Prisma uses node:test; V8 runner did not measure it. notifications, queue and plugin-sdk passed type-shape tests and produced empty executable coverage. Other example projects and runtime packages are recorded in the run artifact. The coverage runner is being corrected and fresh acceptance remains pending.
+
+## Next
+M0-01 registry snapshot complete; release recovery is M1. M0-02 coverage rerun open. M0-03 automated policy evidence passed on a395c5d, final PR verification and actual Git hook/native agent checks open. M0-04 source graph complete; compatibility policy/ADR and branch protection require maintainer review. Local full checkout/tests NOT RUN. Proceed with M1 installation and recovery only after review; do not publish without owner approval.
