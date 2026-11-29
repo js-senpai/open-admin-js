@@ -13,7 +13,8 @@
       "id": "AC-02",
       "tests": [
         "scripts/installed-smoke.mjs",
-        "packages/nest/src/runtime.test.ts"
+        "packages/nest/src/runtime.test.ts",
+        "apps/api/src/graphql/graphql-schema.test.ts"
       ]
     },
     {

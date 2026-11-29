@@ -72,7 +72,7 @@ try {
         assert.equal((await request("/admin/resources/settings/"+row.id,"PATCH",{value:"changed"},accessToken)).status,404);
       }
       const gql=await request("/graphql","POST",{query:"query($search: String){adminResourceList(name: \"settings\", search: $search, limit: 1)}",variables:{search:suffix}},accessToken);
-      assert(!gql.data?.errors && gql.data?.data?.adminResourceList?.meta?.total===1,"GraphQL settings scope failed");
+      assert(!gql.data?.errors && gql.data?.data?.adminResourceList?.meta?.total===1,"GraphQL settings scope failed; HTTP "+gql.status+"; codes "+JSON.stringify(gql.data?.errors?.map(e=>e.extensions?.code??"UNKNOWN")??[]));
       assert.deepEqual(gql.data.data.adminResourceList.data[0].value,{name:"ok",nested:[{count:1}]});
     } finally {
       await db.setting.deleteMany({where:{id:{in:[...reserved.map(row=>row.id),...(ordinary?[ordinary.id]:[])]}}});
