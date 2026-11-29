@@ -123,6 +123,14 @@
         ".github/workflows/ci.yml",
         "specs/M2-13-supply-chain/acceptance.md"
       ]
+    },
+    {
+      "id": "AC-15",
+      "tests": [
+        "scripts/ai/scaffold-audit.test.mjs",
+        ".github/workflows/ci.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
     }
   ]
 }
