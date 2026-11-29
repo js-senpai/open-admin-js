@@ -1,3 +1,4 @@
+import { parsePaginationInteger } from "./resource-query";
 import { Body, Controller, Delete, ForbiddenException, Get, Inject, Optional, Param, Patch, Post, Query, Res, UseGuards } from "@nestjs/common";
 import type { Response } from "express";
 import { AuthGuard } from "../common/auth.guard";
@@ -38,7 +39,7 @@ export class AdminController {
     @Query("limit") limit: string | undefined,
     @CurrentUser() user: UserContext
   ) {
-    return this.resources.globalSearch(q ?? "", user, { perResourceLimit: Number(limit ?? 5) });
+    return this.resources.globalSearch(q ?? "", user, { perResourceLimit: parsePaginationInteger(limit, 5) });
   }
 
   @Get(":resource")

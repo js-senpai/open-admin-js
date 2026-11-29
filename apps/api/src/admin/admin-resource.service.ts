@@ -24,7 +24,7 @@ import {
 import { parseWritePayload } from "./validate-resource-payload";
 
 import { isOutOfListScope, has, systemScope, canReadField, safeData, auditSnapshot, sanitizeRecord, type UserContext } from "./resource-policy";
-import { buildWhere, buildOrderBy } from "./resource-query";
+import { buildWhere, buildOrderBy, normalizeResourceSearch, searchableResourceFields, parsePaginationInteger, RESOURCE_QUERY_LIMITS } from "./resource-query";
 type PrismaDelegate = {
   findMany(args?: unknown): Promise<unknown[]>;
   count(args?: unknown): Promise<number>;
@@ -62,9 +62,9 @@ export class AdminResourceService {
     user: UserContext,
     opts?: { perResourceLimit?: number; resources?: string[] }
   ): Promise<Array<{ resource: string; resourceLabel: string; id: string; title: string }>> {
-    const q = query.trim();
+    const q = normalizeResourceSearch(query);
     if (q.length < 2) return [];
-    const requestedLimit = opts?.perResourceLimit ?? 5;
+    const requestedLimit = parsePaginationInteger(opts?.perResourceLimit, 5);
     if (!Number.isSafeInteger(requestedLimit) || requestedLimit < 1) throw new BadRequestException("Invalid search limit");
     const perResourceLimit = Math.min(requestedLimit, 20);
     const whitelist = opts?.resources ? new Set(opts.resources.map((v) => v.toLowerCase())) : null;
@@ -73,14 +73,12 @@ export class AdminResourceService {
     for (const resource of resources) {
       if (whitelist && !whitelist.has(resource.name.toLowerCase())) continue;
       if (!has(user, resource.permissions.read)) continue;
-      const searchable = Object.entries(resource.fields).filter(([name, f]) => f.searchable && canReadField(resource, name, user)).map(([name]) => name);
+      const searchable = searchableResourceFields(resource,user);
       if (!searchable.length) continue;
 
       const scope = shouldApplyListScope(resource, user.permissions) ? listScopeWhereClause(resource, user.id) : undefined;
       const where = mergeWhereClauses(
-        {
-          OR: searchable.map((field) => ({ [field]: { contains: q, ...(/^(postgres|postgresql):/.test(process.env.DATABASE_URL ?? "postgresql:") ? { mode: "insensitive" } : {}) } }))
-        },
+        buildWhere(resource, {search:q}, user),
         mergeWhereClauses(scope, systemScope(resource))
       );
       const rows = await this.delegate(resource).findMany({
@@ -104,15 +102,15 @@ export class AdminResourceService {
   async list(name: string, query: Record<string, unknown>, user: UserContext) {
     const resource = this.authorizedResource(name, user, "read");
     const delegate = this.delegate(resource);
-    const page = Number(query.page ?? 1);
-    const requestedLimit = Number(query.limit ?? 20);
+    const page = parsePaginationInteger(query.page, 1);
+    const requestedLimit = parsePaginationInteger(query.limit, 20);
     if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(requestedLimit) || requestedLimit < 1) throw new BadRequestException({ message: "Invalid pagination", code: "PAGINATION_INVALID" });
     const limit = Math.min(requestedLimit, 100);
-    if (!Number.isSafeInteger((page - 1) * limit)) throw new BadRequestException("Invalid pagination offset");
+    if (!Number.isSafeInteger((page - 1) * limit) || (page - 1) * limit > RESOURCE_QUERY_LIMITS.offset) throw new BadRequestException("Invalid pagination offset");
     const baseWhere = buildWhere(resource, query, user);
     const scope = shouldApplyListScope(resource, user.permissions) ? listScopeWhereClause(resource, user.id) : undefined;
     const where = mergeWhereClauses(baseWhere, mergeWhereClauses(scope, systemScope(resource)));
-    const orderBy = buildOrderBy(resource, String(query.sort ?? "createdAt:desc"), user);
+    const orderBy = buildOrderBy(resource, (query.sort === undefined ? "createdAt:desc" : query.sort) as string, user);
     const [data, total] = await Promise.all([
       delegate.findMany({ where, orderBy, skip: (page - 1) * limit, take: limit }),
       delegate.count({ where })

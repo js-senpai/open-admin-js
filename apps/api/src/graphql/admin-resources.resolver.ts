@@ -1,4 +1,4 @@
-import { Inject, UseGuards } from "@nestjs/common";
+import { BadRequestException, Inject, UseGuards } from "@nestjs/common";
 import { Args, Context, Query, Resolver } from "@nestjs/graphql";
 import { GraphQLJSON } from "graphql-scalars";
 import { AdminResourceService } from "../admin/admin-resource.service";
@@ -7,6 +7,7 @@ import type { RequestUser } from "../common/auth.guard";
 import { RequireAuthRealm } from "../common/auth-realm.decorator";
 import { resources } from "../resources/registry";
 import { AdminResourceListArgs, AdminResourceRecordArgs } from "./admin-resources.args";
+import { RESOURCE_QUERY_LIMITS } from "../admin/resource-query";
 import { ensureGqlParamTypes } from "./ensure-gql-paramtypes";
 
 type GqlAuthContext = { req: { user: RequestUser } };
@@ -18,16 +19,26 @@ export class AdminResourcesResolver {
   constructor(@Inject(AdminResourceService) private readonly adminResources: AdminResourceService) {}
 
   private flattenFilters(input: unknown): Record<string, unknown> {
-    if (!input || typeof input !== "object" || Array.isArray(input)) return {};
+    if (input === undefined || input === null) return {};
+    const invalid = (): never => { throw new BadRequestException({message:"Invalid GraphQL filter",code:"FILTER_INVALID"}); };
+    if (typeof input !== "object" || Array.isArray(input)) return invalid();
     const out: Record<string, unknown> = {};
-    for (const [field, raw] of Object.entries(input as Record<string, unknown>)) {
-      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-        out[`filter[${field}]`] = raw;
+    let count = 0;
+    const add=(field:string,op:string,value:unknown)=>{
+      if (++count > RESOURCE_QUERY_LIMITS.filters || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(op) || field.length+op.length+10>256) invalid();
+      out[op==="eq" ? "filter["+field+"][eq]" : "filter["+field+"]["+op+"]"]=value;
+    };
+    for (const [field,raw] of Object.entries(input)) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(field)) invalid();
+      if (Array.isArray(raw)) { add(field,"in",raw); continue; }
+      if (raw===null || typeof raw!=="object") {
+        if (++count > RESOURCE_QUERY_LIMITS.filters || field.length+8>256) invalid();
+        out["filter["+field+"]"]=raw;
         continue;
       }
-      for (const [op, val] of Object.entries(raw as Record<string, unknown>)) {
-        out[`filter[${field}][${op}]`] = val;
-      }
+      const entries=Object.entries(raw);
+      if (!entries.length) invalid();
+      for (const [op,value] of entries) add(field,op,value);
     }
     return out;
   }
