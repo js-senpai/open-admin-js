@@ -1,6 +1,6 @@
-# Private business outbox (producer preview)
+# Private business outbox (opt-in dispatcher preview)
 
-This additive RC2 candidate adds a private OutboxEvent table to the jobs module. Existing JobLog remains diagnostic-only. No built-in worker consumes this table and no admin or API resource is registered for it.
+This additive RC2 candidate adds a private OutboxEvent table to the jobs module. Existing JobLog remains diagnostic-only. No worker is registered by default and no admin or API resource is registered for it.
 
 In trusted application server code, call the internal producer within the same interactive Prisma transaction as the business mutation:
 
@@ -23,4 +23,21 @@ The topic is a versioned lowercase dotted identifier (maximum 96 characters). Re
 
 The schema migration is additive. For existing projects, back up and test on a disposable restored database, review the generated provider-specific migration and preserve custom schema and migration history. Do not drop the table as application rollback; retain pending evidence. PostgreSQL migration SQL is supplied; MySQL/SQLite require their own reviewed migration plan.
 
-No automatic relay, provider reconciliation, retention enforcement, handler fencing, SDK registration or exactly-once guarantee is provided. Do not enable external effects by polling pending rows manually without a separately reviewed handler and dispatch protocol. See [ADR 0003](../architecture/adr/0003-business-outbox.md).
+An internal opt-in dispatcher is available. No default activation, public SDK registration or exactly-once guarantee is provided. See [ADR 0003](../architecture/adr/0003-business-outbox.md).
+
+## Dispatcher activation and outcomes
+
+Instantiate BusinessOutboxDispatcher with the **root Prisma client**, never an interactive transaction, and a Map of explicitly reviewed versioned topics to handlers. Call runBatch() from a trusted scheduler or start() for a 15-second interval; await stop() before disconnecting Prisma. No built-in handler or AppModule activation is supplied. Use the same topic meaning and synchronized UTC clocks across replicas. Review handler-specific authorization, provider account identity and immutable request data before enabling each topic.
+
+The dispatcher processes at most ten expired claims and ten due rows per batch, one handler per instance, up to 32 allowed topics. Claims use conditional updates, random lease tokens and a 60-second lease. Completion requires the matching token and an unexpired lease. This fences database state, not arbitrary remote effects. A 30-second handler wait limit signals cooperative cancellation. A timed-out handler that ignores cancellation blocks new handler execution in that instance until it settles; stop does not forcefully terminate it. Database operations and synchronous blocking code require independent deployment timeouts. Never treat an abort signal as proof that a provider did nothing.
+
+- pending: due work for registered topics; unregistered topics remain pending.
+- processing: durable claim before invoking a handler.
+- completed: handler explicitly confirms its effect is complete.
+- retry (handler result): use only with positive evidence that **no effect occurred**. Reschedules pending with 1, 2, 4, 8-second backoff; the fifth attempt becomes dead.
+- uncertain: ambiguous claim/effect, expiry, exception, timeout or invalid result; no automatic replay. An expired claim is quarantined by a subsequent batch, including if its topic is no longer registered.
+- dead: exhausted explicitly safe attempts; no automatic reset.
+
+Handlers must use the stable event ID as an application-owned provider idempotency identity where supported and never derive a new identity from attempt. Do not return retry for network errors, lost acknowledgements or partial effects. Review uncertain/dead records using provider evidence and operator authorization, outside the dispatcher; do not blindly reset the status. Only a separately reviewed reconciliation procedure may create a compensating business action. The framework supplies no provider-specific reconciliation tool.
+
+Keep all intent and terminal rows for the full business deduplication horizon; this preview does not delete any rows, and deleting completed rows reopens duplicate submission risk. Monitor row counts, oldest due/uncertain rows and database capacity with private operator tooling; do not log references or provider errors. Back up the outbox with business data, keep producers disabled when rolling back the application, and retain both additive migrations and outstanding evidence. An automated tombstone/archive retention design and provider-specific live acceptance remain open.

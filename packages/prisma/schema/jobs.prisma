@@ -15,6 +15,12 @@ model OutboxEvent {
   status    String   @default("pending")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  attempts  Int      @default(0)
+  nextAttemptAt DateTime @default(now())
+  leaseToken String?
+  leaseUntil DateTime?
 
   @@index([status, createdAt, id])
+  @@index([status, nextAttemptAt, createdAt, id])
+  @@index([status, leaseUntil, id])
 }
