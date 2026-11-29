@@ -9,3 +9,5 @@ Opaque uploads/<48 hex> keys are unchanged. Local reads reject nonregular object
 Upgrade: strict extension/MIME and canonical encoding may reject previously accepted uploads; existing stored objects are not rewritten. Hard-linked objects must be reviewed and restored as private independent files before access. Back up DB and storage consistently. Storage RC2 and CLI RC2 are unpublished; no database migration. Backup/restore exercise, per-user quotas, malware scanning, durable cleanup/outbox and provider-specific filesystem guarantees remain open.
 
 Resource beforeCreate hooks must not rewrite the generated file key or validated filename/MIME/size; perform any supported transformation in the media pipeline instead. Direct Prisma writes from trusted plugin code are outside this guard.
+
+See [PostgreSQL recovery](deployment.md#recovery--postgresql-and-local-private-storage) for quiesced capture, strict local bundle validation and isolated recovery rehearsal. A checksum is not backup authenticity or production restore acceptance.

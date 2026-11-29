@@ -95,6 +95,13 @@ jobs:
         run: |
           pnpm exec prisma validate --schema prisma/schema.prisma
           pnpm exec prisma migrate deploy --schema prisma/schema.prisma
+      - name: Backup bundle regressions and disposable PostgreSQL recovery
+        env:
+          OPENADMIN_BACKUP_REHEARSAL: "1"
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          node --test scripts/ai/backup-bundle.test.mjs
+          bash scripts/ai/backup-rehearsal.sh
       - name: Verify transactional resource hooks against migrated PostgreSQL
         env:
           OPENADMIN_HOOK_DB_TEST: "1"
