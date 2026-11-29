@@ -1,0 +1,35 @@
+{
+  "id": "M0-03",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "scripts/ai/policy.test.mjs"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "scripts/ai/policy.test.mjs"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "scripts/ai/policy.test.mjs"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        ".github/workflows/quality-gates.yml"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        ".ai/README.md"
+      ]
+    }
+  ]
+}
