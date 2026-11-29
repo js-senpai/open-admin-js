@@ -20,10 +20,10 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
       - name: Install pinned package managers for generation-only smoke
@@ -32,14 +32,14 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/oa-pm-tools" --ignore-scripts --no-audit --no-fund --save-exact pnpm@9.15.0 yarn@1.22.22
           echo "$RUNNER_TEMP/oa-pm-tools/node_modules/.bin" >> "$GITHUB_PATH"
       - run: node --test scripts/ai/baseline.test.mjs scripts/ai/recovery.test.mjs
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         continue-on-error: true
         with:
           name: openadminjs-candidate
           path: reference-cli
           github-token: ${{ github.token }}
           run-id: 45856669005
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         continue-on-error: true
         with:
           name: openadminjs-runtime-packages
@@ -51,7 +51,7 @@ jobs:
         run: node scripts/ai/registry-consumer.mjs baseline-artifacts reference-runtime
       - if: ${{ !cancelled() }}
         run: node scripts/ai/package-graph.mjs baseline-artifacts
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: engineering-registry-and-graph
@@ -77,13 +77,13 @@ jobs:
       DATABASE_URL: postgresql://openadminjs:openadminjs@localhost:5432/openadminjs?schema=public
       REDIS_URL: redis://localhost:6379
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 9.15.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
@@ -103,7 +103,20 @@ jobs:
         run: pnpm --filter @openadminjs/api exec node -e "const {PrismaClient}=require('@prisma/client'); if(typeof PrismaClient!=='function') process.exit(1)"
       - run: pnpm --filter @openadminjs/resource build
       - run: node scripts/ai/coverage-baseline.mjs baseline-artifacts
-      - uses: actions/upload-artifact@v4
+      - name: Capture installed production dependency inventory
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p baseline-artifacts
+          pnpm list --recursive --prod --depth Infinity --json > baseline-artifacts/production-dependencies.json
+      - name: Audit production dependencies (read-only)
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p baseline-artifacts
+          status=0
+          pnpm audit --prod --json > baseline-artifacts/production-audit.json 2> baseline-artifacts/production-audit.stderr || status=$?
+          printf '%s\n' "$status" > baseline-artifacts/production-audit.exit
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: engineering-coverage

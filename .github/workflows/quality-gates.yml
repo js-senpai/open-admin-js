@@ -15,17 +15,19 @@ jobs:
         os: [ubuntu-24.04, windows-latest]
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 9.15.0
       - run: node --test scripts/ai/policy.test.mjs scripts/ai/hooks.test.mjs
+      - run: node --test scripts/ai/workflow-pins.test.mjs
+      - run: node scripts/ai/check-workflow-pins.mjs
       - run: node scripts/ai/check-policy.mjs
       - if: github.event_name == 'pull_request'
         env:

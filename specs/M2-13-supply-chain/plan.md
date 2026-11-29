@@ -1,3 +1,3 @@
 # Plan
 
-Resolve exact commits from upstream repositories, author policy regression first, then replace mutable references and disable checkout credential persistence. Add serialized release workflows and read-only evidence collection to the existing registry job. Review all changed workflow lines and document the limitations.
+Resolve exact upstream commits, author policy regressions, replace mutable references, disable checkout credential persistence, serialize releases and collect audit/inventory evidence in the existing coverage job. Review workflow changes and record remaining gates.
