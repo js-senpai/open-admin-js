@@ -72,6 +72,16 @@
         ".github/workflows/quality-gates.yml",
         "specs/M2-13-supply-chain/acceptance.md"
       ]
+    },
+    {
+      "id": "AC-10",
+      "tests": [
+        "scripts/ai/artifact-sbom.test.mjs",
+        "scripts/ai/cli-artifact-sbom.mjs",
+        "scripts/test-runtime.mjs",
+        ".github/workflows/ci.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
     }
   ]
 }
