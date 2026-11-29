@@ -78,7 +78,7 @@ describe.skipIf(process.env.OPENADMIN_HOOK_DB_TEST !== "1")("resource lifecycle 
     const fileService=new AdminResourceService(db as unknown as PrismaService);
     const restarted=new AdminResourceService(db as unknown as PrismaService);
     let assetId:string|undefined;
-    let remove:ReturnType<typeof vi.spyOn>|undefined;
+    let restoreRemove:(()=>void)|undefined;
     try {
       const stored=await storage.put(Buffer.from("fixture"),{filename:"fixture.txt",path:"",mimeType:"text/plain",size:7});
       const asset=await db.fileAsset.create({data:stored});assetId=asset.id;
@@ -88,18 +88,19 @@ describe.skipIf(process.env.OPENADMIN_HOOK_DB_TEST !== "1")("resource lifecycle 
       expect(await db.jobLog.count({where:{name:scope}})).toBe(0);
       expect(await storage.read(stored.path)).toEqual(Buffer.from("fixture"));
       resetResourceHookRegistryForTests();
-      remove=vi.spyOn(LocalStorage.prototype,"delete").mockRejectedValueOnce(Error("fixture unlink"));
+      const remove=vi.spyOn(LocalStorage.prototype,"delete").mockRejectedValueOnce(Error("fixture unlink"));
+      restoreRemove=()=>remove.mockRestore();
       await expect(fileService.delete("files",asset.id,user)).resolves.toEqual({ok:true});
       expect(await db.fileAsset.findUnique({where:{id:asset.id}})).toBeNull();
       expect(await db.auditLog.count({where:{userId:user.id,resource:"files",resourceId:asset.id,action:"delete"}})).toBe(1);
       expect(await db.jobLog.findFirst({where:{name:scope}})).toMatchObject({status:"outbox.pending"});
       expect(await storage.read(stored.path)).toEqual(Buffer.from("fixture"));
-      remove.mockRestore();remove=undefined;
+      restoreRemove();restoreRemove=undefined;
       await restarted.reconcileStorageCleanup();
       expect(await db.jobLog.findFirst({where:{name:scope}})).toMatchObject({status:"outbox.completed"});
       await expect(storage.read(stored.path)).rejects.toThrow();
     }finally{
-      remove?.mockRestore();
+      restoreRemove?.();
       resetResourceHookRegistryForTests();
       if(oldRoot===undefined)delete process.env.UPLOADS_ROOT;else process.env.UPLOADS_ROOT=oldRoot;
       if(oldVolume===undefined)delete process.env.OPENADMIN_STORAGE_VOLUME_ID;else process.env.OPENADMIN_STORAGE_VOLUME_ID=oldVolume;

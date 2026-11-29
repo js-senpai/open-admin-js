@@ -214,6 +214,22 @@ describe("private upload media lifecycle", () => {
     expect(remove).toHaveBeenCalledWith(key);
   });
 
+  it("retains bytes when validation fails but a reference exists or cannot be checked", async () => {
+    const key = "uploads/" + "a".repeat(48);
+    vi.spyOn(LocalStorage.prototype, "put").mockResolvedValue({filename:input.filename,mimeType:input.mimeType,path:key,size:2});
+    const remove = vi.spyOn(LocalStorage.prototype, "delete").mockResolvedValue();
+    const create = vi.fn();
+    registerResourceHooks("files", { beforeCreate: ctx => { ctx.data.path = "uploads/" + "b".repeat(48); } }, { source });
+    const findFirst = vi.fn().mockResolvedValueOnce({id:"existing"}).mockRejectedValueOnce(new Error("fixture lookup failure"));
+    const service = new AdminResourceService(prismaMock({fileAsset:{create,findFirst}}));
+    for (let attempt=0;attempt<2;attempt++) {
+      await expect(service.uploadFile(input,user)).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(create).not.toHaveBeenCalled();
+    expect(findFirst).toHaveBeenCalledTimes(2);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
   it("retains stored bytes if metadata creation has an uncertain outcome", async () => {
     const key = "uploads/" + "a".repeat(48);
     vi.spyOn(LocalStorage.prototype, "put").mockResolvedValue({filename:input.filename,mimeType:input.mimeType,path:key,size:2});
