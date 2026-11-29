@@ -24,7 +24,7 @@ function fixture(t) {
   git(["init","--initial-branch=main"]);
   git(["config","user.name","Hook Test"]);git(["config","user.email","hook@example.invalid"]);
   git(["config","core.autocrlf","false"]);git(["config","commit.gpgsign","false"]);
-  git(["init","--bare",remote]);git(["remote","add","origin",remote]);
+  git(["init","--bare",remote]);git(["config","receive.denyDeleteCurrent","ignore"],remote);git(["remote","add","origin",remote]);
   put(".gitignore","node_modules/\n.marker\n");
   put("package.json",JSON.stringify({private:true,packageManager:"pnpm@9.15.0",scripts:{lint:"node fixture.mjs lint",typecheck:"node fixture.mjs typecheck",test:"node fixture.mjs test"}}));
   put("fixture.mjs",'import {appendFileSync} from "node:fs"; appendFileSync(".marker",process.argv[2]+"\\n");\n');

@@ -19,7 +19,7 @@ Build a secure, resource-driven, self-hosted admin framework. Preserve the NestJ
 - Work on a scoped branch and preserve unrelated changes. Coordinate overlapping specs; never bypass required CI or alter tests solely to make them pass.
 
 ## Commands
-Verify package.json first; use its pinned pnpm version. Start with pnpm install --frozen-lockfile and pnpm --filter <package> test. Required checks are defined in CI: pnpm lint, typecheck, test, build, security:check, e2e, site:check, schema:check and runtime:pack where applicable. DB and E2E require disposable services and fixtures. Run node --test scripts/ai/policy.test.mjs and node scripts/ai/check-policy.mjs for governance changes. See .ai/README.md for local hooks and spec checks.
+Verify package.json first; use its pinned pnpm version. Start with pnpm install --frozen-lockfile and pnpm --filter <package> test. Required checks are defined in CI: pnpm lint, typecheck, test, build, security:check, e2e, site:check, schema:check and runtime:pack where applicable. DB and E2E require disposable services and fixtures. Run node --test scripts/ai/policy.test.mjs scripts/ai/hooks.test.mjs and node scripts/ai/check-policy.mjs for governance changes. See .ai/README.md for local hooks and spec checks.
 
 ## Definition of done
 Acceptance IDs map to tests and actual evidence; errors, permissions, compatibility and rollback reviewed; docs and changelog updated when relevant; required checks pass and outstanding risks are explicit. Static analysis is not a runtime test. Use English for repository code, specs, instructions, documentation and PRs. Report in the user's requested language.
