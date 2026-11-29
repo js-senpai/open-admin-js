@@ -6,3 +6,5 @@
 - AC-05: local standalone Node 22.16.0 summary tests 4/4, exit 0. Real downloaded report classified not-clean, exit 1 as expected. New workflow execution NOT RUN locally: repository DNS unavailable, pnpm absent. Exact new head CI pending. No release authorization.
 
 - AC-06: local npm 10.9.2 offline fixture packed and installed an unscoped and a scoped package, and generated CycloneDX output with the expected identity and dependency graph. Actual combined runtime registry-backed installation and new-head CI NOT RUN locally (checkout DNS unavailable, pnpm absent). No release approval.
+
+- AC-07: standalone Node 22.16.0 RED import failure before implementation; GREEN 6/6 synthetic archive-set fixtures. Full installed smoke, actual registry publication/staging and new-head CI NOT RUN locally. No release authorization.

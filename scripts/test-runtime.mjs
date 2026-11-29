@@ -3,18 +3,13 @@ import {mkdtempSync,readFileSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
-import {createHash} from "node:crypto";
+import { verifyRuntimeArtifacts } from "./ai/runtime-artifacts.mjs";
 const dir=resolve(process.argv[2]||"runtime-artifacts");
-const manifest=JSON.parse(readFileSync(join(dir,"runtime-manifest.json"),"utf8"));
+const { manifest, files }=verifyRuntimeArtifacts(dir);
 const cwd=mkdtempSync(join(tmpdir(),"oajs-runtime-"));
 try{
  const dependencies={};
- for(const [name,entry] of Object.entries(manifest)){
-  if(!/^@openadminjs\/[a-z-]+$/.test(name)||!/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/.test(entry.version)||entry.archive!==name.slice(1).replace("/","-")+"-"+entry.version+".tgz")throw Error("Invalid runtime archive manifest");
-  const archive=join(dir,entry.archive);
-  assert.equal(createHash("sha256").update(readFileSync(archive)).digest("hex"),entry.sha256);
-  dependencies[name]="file:"+archive;
- }
+ for(const [name,file] of files)dependencies[name]="file:"+file.path;
  writeFileSync(join(cwd,"package.json"),JSON.stringify({name:"openadminjs-runtime-consumer-fixture",version:"0.0.0",private:true,type:"module",dependencies}));
  const install=spawnSync("npm",["install","--ignore-scripts","--no-audit","--no-fund"],{cwd,stdio:"inherit"});
  assert.equal(install.status,0);
