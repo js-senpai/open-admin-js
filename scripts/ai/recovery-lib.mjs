@@ -35,14 +35,15 @@ export function recoveryPlan(report,manifest) {
   return {referenceRun:report.referenceRun,sourceCommit:"65f93f7187af2cd1ad1724dc570f269644ca5f9c",status,publishOrder,tagReview:tagReview.sort(),registryInstallReady:status==="ready-for-smoke",packages:report.packages.map(r=>({name:r.name,version:r.version,expectedIntegrity:r.expectedIntegrity})),authorization:"none; read-only preflight"};
 }
 export function verifyConsumerLock(lock,packages) {
-  for(const r of packages) {
-    const entry=lock?.packages?.["node_modules/"+r.name];
+  const check=(r,entry)=>{
     if(!entry||entry.version!==r.version||entry.integrity!==r.expectedIntegrity)throw Error("Consumer lock mismatch: "+r.name);
     let url;
     try{url=new URL(entry.resolved);}catch{throw Error("Invalid consumer resolution: "+r.name);}
     if(url.origin!=="https://registry.npmjs.org"||url.username||url.password)throw Error("Non-registry resolution: "+r.name);
   }
+  for(const r of packages)check(r,lock?.packages?.["node_modules/"+r.name]);
   for(const [path,entry] of Object.entries(lock.packages)) {
+    for(const r of packages)if(path.endsWith("/node_modules/"+r.name))check(r,entry);
     if(path&&entry.link)throw Error("Local linked dependency: "+path);
     if(path&&entry.resolved&&/^(file:|link:|workspace:)/.test(entry.resolved))throw Error("Local dependency: "+path);
   }
