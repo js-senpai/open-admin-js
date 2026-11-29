@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { recoveryPlan, verifyConsumerLock } from "./recovery-lib.mjs";
 import { runtimeNames } from "./baseline-lib.mjs";
+import { validateScaffoldContract } from "./scaffold-contract.mjs";
 
 function fixture(missing=["resource","core","auth"]) {
   const names=runtimeNames.map(n=>"@openadminjs/"+n);
@@ -45,4 +46,25 @@ test("consumer lock requires exact versions, integrity and registry URLs",()=>{
   assert.doesNotThrow(()=>verifyConsumerLock(lock,p.packages));
   lock.packages["node_modules/openadminjs"].resolved="file:local.tgz";
   assert.throws(()=>verifyConsumerLock(lock,p.packages));
+});
+
+test("registry consumer rejects nested mismatched candidate copies",()=>{
+  const f=fixture([]);const p=recoveryPlan(f.report,f.manifest);
+  const lock={packages:Object.fromEntries(p.packages.map(r=>["node_modules/"+r.name,{version:r.version,integrity:r.expectedIntegrity,resolved:"https://registry.npmjs.org/"+r.name+"/-/package.tgz"}]))};
+  lock.packages["node_modules/@openadminjs/nest/node_modules/@openadminjs/core"]={...lock.packages["node_modules/@openadminjs/core"],version:"0.0.0-stage"};
+  assert.throws(()=>verifyConsumerLock(lock,p.packages),/mismatch/i);
+});
+test("registry scaffold contract detects local references, aliases and copied sources",()=>{
+  const versions={"@openadminjs/core":"0.2.0-rc.1","@openadminjs/resource":"0.2.0-rc.1"};
+  const fixture=()=>({manifests:[{path:"package.json",data:{dependencies:{...versions}}},{path:"apps/api/package.json",data:{dependencies:{"@openadminjs/core":"0.2.0-rc.1"}}}],paths:{"@app/*":["src/*"]},localPaths:[]});
+  assert.doesNotThrow(()=>validateScaffoldContract(fixture(),versions));
+  for(const mutate of [
+    x=>{x.manifests[1].data.dependencies["@openadminjs/core"]="workspace:*";},
+    x=>{delete x.manifests[0].data.dependencies["@openadminjs/core"];},
+    x=>{x.manifests[0].data.pnpm={overrides:{"@openadminjs/core":"file:archive.tgz"}};},
+    x=>{x.manifests[0].data.overrides={"@openadminjs/core":{"@openadminjs/resource":"file:archive.tgz"}};},
+    x=>{x.paths["@openadminjs/core"]=["packages/core/src/index.ts"];},
+    x=>{x.paths["@openadminjs/*"]=["packages/*/src/index.ts"];},
+    x=>{x.localPaths=["packages/core"];}
+  ]){const x=fixture();mutate(x);assert.throws(()=>validateScaffoldContract(x,versions));}
 });
