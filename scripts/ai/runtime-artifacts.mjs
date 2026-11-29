@@ -1,6 +1,7 @@
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { inspectRuntimeArchive } from './runtime-members.mjs';
 
 export const runtimeNames = Object.freeze(['resource','core','auth','permissions','plugin-sdk','storage','queue','notifications','mail','payments','nest','admin-client','prisma'].map(n => '@openadminjs/' + n));
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -20,6 +21,7 @@ export function verifyRuntimeArtifacts(directory) {
     const path = join(dir, entry.archive);
     const bytes = readRegular(path, 128 * 1024 * 1024);
     if (createHash('sha256').update(bytes).digest('hex') !== entry.sha256) throw Error('Runtime checksum mismatch: ' + name);
+    inspectRuntimeArchive(bytes, name, entry);
     files.set(name, { path, integrity: 'sha512-' + createHash('sha512').update(bytes).digest('base64') });
   }
   const expected = new Set(runtimeNames.map(n => manifest[n].archive));

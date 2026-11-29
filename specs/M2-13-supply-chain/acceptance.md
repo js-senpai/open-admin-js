@@ -8,3 +8,5 @@
 - AC-06: local npm 10.9.2 offline fixture packed and installed an unscoped and a scoped package, and generated CycloneDX output with the expected identity and dependency graph. Actual combined runtime registry-backed installation and new-head CI NOT RUN locally (checkout DNS unavailable, pnpm absent). No release approval.
 
 - AC-07: standalone Node 22.16.0 RED import failure before implementation; GREEN 6/6 synthetic archive-set fixtures. Full installed smoke, actual registry publication/staging and new-head CI NOT RUN locally. No release authorization.
+
+- AC-08: local Node 22.16.0 RED missing-module failure, then 12/12 member and archive-set tests GREEN; includes actual offline npm 10.9.2 pack. Additional Prisma-style offline pack with schema, empty dependencies and LICENSE passed. Full 13 actual artifacts and exact-head CI NOT RUN locally: GitHub DNS and pnpm unavailable. No publication or staging. Narrow USTAR support requires the actual runtime pack smoke before acceptance.

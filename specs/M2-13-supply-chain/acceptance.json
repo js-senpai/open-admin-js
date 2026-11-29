@@ -53,6 +53,16 @@
         "scripts/stage-runtime-bootstrap.mjs",
         ".github/workflows/ci.yml"
       ]
+    },
+    {
+      "id": "AC-08",
+      "tests": [
+        "scripts/ai/runtime-members.test.mjs",
+        "scripts/ai/runtime-artifacts.test.mjs",
+        "scripts/ai/runtime-artifacts.mjs",
+        ".github/workflows/ci.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
     }
   ]
 }

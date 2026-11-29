@@ -5,6 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { verifyRuntimeArtifacts, runtimeNames } from './runtime-artifacts.mjs';
+import { member, archive as tarball } from './runtime-members.fixture.mjs';
+
+function bytesFor(name, version) {
+  return tarball([member('package/package.json', JSON.stringify({ name, version, dependencies: {} })), member('package/dist/index.js', 'export {};')]);
+}
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'oa-artifacts-'));
@@ -12,7 +17,7 @@ function fixture(t) {
   const manifest = Object.fromEntries(runtimeNames.map(name => {
     const version = '1.2.3-rc.1';
     const archive = name.slice(1).replace('/', '-') + '-' + version + '.tgz';
-    const bytes = Buffer.from(name);
+    const bytes = bytesFor(name, version);
     writeFileSync(join(dir, archive), bytes);
     return [name, { version, archive, sha256: createHash('sha256').update(bytes).digest('hex'), dependencies: {} }];
   }));
@@ -41,8 +46,8 @@ test('rejects missing, extra and modified archives', t => {
   const path = join(f.dir, f.first.archive);
   rmSync(path); assert.throws(() => verifyRuntimeArtifacts(f.dir));
   writeFileSync(path, 'changed'); assert.throws(() => verifyRuntimeArtifacts(f.dir));
-  writeFileSync(path, runtimeNames[0]);
-  writeFileSync(join(f.dir, 'unexpected.tgz'), 'extra'); assert.throws(() => verifyRuntimeArtifacts(f.dir));
+  writeFileSync(path, bytesFor(runtimeNames[0], f.first.version));
+  writeFileSync(join(f.dir, 'unexpected.tgz'), 'extra'); assert.throws(() => verifyRuntimeArtifacts(f.dir), /Unexpected runtime archive set/);
 });
 test('rejects malformed entry, checksum and path', t => {
   const f = fixture(t);
@@ -65,4 +70,11 @@ test('rejects manifest symlink', t => {
   writeFileSync(join(f.dir, 'other.json'), JSON.stringify(f.manifest));
   symlinkSync(join(f.dir, 'other.json'), join(f.dir, 'runtime-manifest.json'));
   assert.throws(() => verifyRuntimeArtifacts(f.dir));
+});
+test('rejects a matching checksum with a mismatched package identity', t => {
+  const f = fixture(t);
+  const bytes = bytesFor(runtimeNames[1], f.first.version);
+  writeFileSync(join(f.dir, f.first.archive), bytes);
+  f.first.sha256 = createHash('sha256').update(bytes).digest('hex'); f.save();
+  assert.throws(() => verifyRuntimeArtifacts(f.dir), /metadata mismatch/);
 });
