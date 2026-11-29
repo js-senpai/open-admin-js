@@ -243,6 +243,14 @@ jobs:
           fi
           grep -q '^package/dist/index.js$' contents.txt
           sha256sum ./*.tgz > SHA256SUMS
+      - name: Generate CLI candidate SBOM
+        run: |
+          set -euo pipefail
+          node --test scripts/ai/artifact-sbom.test.mjs
+          cd "$RUNNER_TEMP/candidate"
+          sha256sum -c SHA256SUMS
+          version=$(tar -xOzf ./*.tgz package/package.json | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>console.log(JSON.parse(s).version))')
+          node "$GITHUB_WORKSPACE/scripts/ai/cli-artifact-sbom.mjs" ./*.tgz "$version" openadminjs.cdx.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: openadminjs-candidate
@@ -264,7 +272,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node --test scripts/ai/runtime-artifacts.test.mjs scripts/ai/runtime-members.test.mjs
+      - run: node --test scripts/ai/runtime-artifacts.test.mjs scripts/ai/runtime-members.test.mjs scripts/ai/artifact-sbom.test.mjs
       - run: node scripts/pack-runtime.mjs
       - run: node scripts/test-runtime.mjs
       - run: node scripts/test-schema-profiles.mjs

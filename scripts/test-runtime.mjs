@@ -3,6 +3,7 @@ import {mkdtempSync,readFileSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {spawnSync} from "node:child_process";
+import { projectArtifactSbom } from "./ai/artifact-sbom.mjs";
 import { verifyRuntimeArtifacts } from "./ai/runtime-artifacts.mjs";
 const dir=resolve(process.argv[2]||"runtime-artifacts");
 const { manifest, files }=verifyRuntimeArtifacts(dir);
@@ -22,7 +23,8 @@ try{
  assert.equal(bom.bomFormat,"CycloneDX");
  assert.ok(Array.isArray(bom.components)&&Array.isArray(bom.dependencies),"Missing SBOM graph");
  for(const [name,entry] of Object.entries(manifest)){
-  assert.ok(bom.components.some(component=>component.name===name&&component.version===entry.version),"Missing runtime candidate in SBOM: "+name);
+  const projected=projectArtifactSbom(bom,{name,version:entry.version,integrity:files.get(name).integrity});
+  writeFileSync(join(dir,entry.archive+".cdx.json"),JSON.stringify(projected,null,2)+"\n");
  }
  writeFileSync(join(dir,"runtime-consumer.cdx.json"),JSON.stringify(bom,null,2)+"\n");
 }finally{rmSync(cwd,{recursive:true,force:true});}

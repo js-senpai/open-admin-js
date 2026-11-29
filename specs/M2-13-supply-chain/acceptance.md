@@ -14,3 +14,6 @@
 - AC-08 exact head 4ff2d16: CI 46255098008, agent 46255097863 and diagnostics 46255097921 passed; engineering baseline 46255097890 failed. Installed runtime slice verified by CI; not release approval.
 
 - AC-09: local Node 22.16.0 / Git 2.47.3 RED missing module then GREEN 8/8 real disposable Git history tests, including removed credentials, binary blobs, tags, replacement refs and missing objects. Actual repository scan and new-head CI NOT RUN locally (GitHub DNS unavailable, pnpm absent). No remediation, history rewrite, credential verification or release.
+
+- AC-09 exact head 3b87962: CI 46257743474, agent 46257743494 and diagnostics 46257743483 passed; engineering baseline 46257743515 failed.
+- AC-10: Node 22.16.0 / npm 10.9.2 RED missing module then GREEN 7/7 projection tests using real offline npm tarballs and installation; separate offline lockfile-only npm SBOM fixture generated successfully. Actual CLI integration, all 13 real runtime projections, complete CycloneDX schema validation and exact-head CI NOT RUN locally. DNS and pnpm unavailable. No release authorization.
