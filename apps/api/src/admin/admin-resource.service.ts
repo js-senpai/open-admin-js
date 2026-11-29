@@ -23,6 +23,7 @@ import {
   runBeforeUpdate
 } from "../resources/resource-hooks.runner";
 import { parseWritePayload } from "./validate-resource-payload";
+import { allowedPersonalTokenScopes } from "../common/permission-policy";
 
 import { isOutOfListScope, has, systemScope, canReadField, safeData, auditSnapshot, sanitizeRecord, type UserContext } from "./resource-policy";
 import { buildWhere, buildOrderBy, normalizeResourceSearch, searchableResourceFields, parsePaginationInteger, RESOURCE_QUERY_LIMITS } from "./resource-query";
@@ -140,7 +141,7 @@ export class AdminResourceService {
     if (name === "api-tokens") {
       const label = typeof data.name === "string" ? data.name.trim() : "";
       const scopes = Array.isArray(data.scopes) ? [...new Set(data.scopes)] : [];
-      const allowed = new Set(resources.filter(r => !["api-tokens","settings","audit-logs","users","job-logs","webhook-logs"].includes(r.name) && has(user,r.permissions.read)).map(r=>r.permissions.read));
+      const allowed = new Set(allowedPersonalTokenScopes(resources, user.permissions));
       if (!label || label.length > 120 || !scopes.length || scopes.length > 50 || !scopes.every(s=>typeof s==="string" && allowed.has(s))) throw new BadRequestException("Choose explicit permitted resource read scopes");
       const plainToken = "oajs_" + randomBytes(32).toString("base64url");
       const created = await this.prisma.$transaction(async tx => {

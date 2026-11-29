@@ -2,6 +2,8 @@
 
 ## Unreleased (RC2 candidate)
 
+- Security: enforce exact HTTP permission slugs and explicit handler opt-in for personal read-only API tokens; share issuance and live scope filtering. No schema or seed changes.
+
 - Operations: add strict PostgreSQL/local-storage backup bundle integrity checks and a disposable restore rehearsal; correct the quiesced capture procedure. No production restore automation.
 
 - Assistant: enforce a single DNS/HTTPS deadline, fixed TLS identity, bounded text-only replies and a BFF fence around read-only assistant routes. Opt-in only; no legacy actions restored. See `docs/assistant-security.md`.

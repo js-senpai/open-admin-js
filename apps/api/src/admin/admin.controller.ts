@@ -3,6 +3,7 @@ import { Body, Controller, Delete, ForbiddenException, Get, Inject, Optional, Pa
 import type { Response } from "express";
 import { AuthGuard } from "../common/auth.guard";
 import { RequireAuthRealm } from "../common/auth-realm.decorator";
+import { AllowPersonalApiToken } from "../common/personal-api-token.decorator";
 import { CurrentUser } from "../common/current-user.decorator";
 import { AdminResourceService } from "./admin-resource.service";
 import { AdminAnalyticsService } from "./admin-analytics.service";
@@ -29,11 +30,13 @@ export class AdminController {
   }
 
   @Get()
+  @AllowPersonalApiToken()
   all(@Query("locale") locale: string | undefined, @CurrentUser() user: UserContext) {
     return this.resources.listResources(user, locale);
   }
 
   @Get("search")
+  @AllowPersonalApiToken()
   search(
     @Query("q") q: string | undefined,
     @Query("limit") limit: string | undefined,
@@ -43,6 +46,7 @@ export class AdminController {
   }
 
   @Get(":resource")
+  @AllowPersonalApiToken()
   list(@Param("resource") resource: string, @Query() query: Record<string, unknown>, @CurrentUser() user: UserContext) {
     return this.resources.list(resource, query, user);
   }
@@ -71,6 +75,7 @@ export class AdminController {
   }
 
   @Get("files/:id/download")
+  @AllowPersonalApiToken()
   async download(@Param("id") id:string,@CurrentUser() user:UserContext,@Res() res:Response) {
     const file=await this.resources.downloadFile(id,user);
     const name=encodeURIComponent(file.filename).replace(/['()*]/g,c=>"%"+c.charCodeAt(0).toString(16));
@@ -82,6 +87,7 @@ export class AdminController {
   }
 
   @Get(":resource/:id")
+  @AllowPersonalApiToken()
   get(@Param("resource") resource: string, @Param("id") id: string, @CurrentUser() user: UserContext) {
     return this.resources.get(resource, id, user);
   }

@@ -223,3 +223,26 @@ describe("private upload media lifecycle", () => {
     expect(remove).toHaveBeenCalledWith(key);
   });
 });
+
+describe("personal API token issuance scope policy",()=>{
+  it("rejects blocked and unknown scopes before writing even for wildcard admin",async()=>{
+    const create=vi.fn();
+    const service=new AdminResourceService(prismaMock({apiToken:{create}}));
+    for(const scopes of [["jobs.read"],["settings.read"],["unknown.read"],["*"],["posts.update"]]){
+      await expect(service.create("api-tokens",{name:"fixture",scopes},{id:"u1",permissions:["*"]})).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(create).not.toHaveBeenCalled();
+  });
+  it("cannot mint a resource read permission the issuer lacks",async()=>{
+    const create=vi.fn();
+    const service=new AdminResourceService(prismaMock({apiToken:{create}}));
+    await expect(service.create("api-tokens",{name:"fixture",scopes:["posts.read"]},{id:"u1",permissions:["api-tokens.create"]})).rejects.toBeInstanceOf(BadRequestException);
+    expect(create).not.toHaveBeenCalled();
+  });
+  it("stores only explicit deduplicated permitted read scopes",async()=>{
+    const create=vi.fn().mockResolvedValue({id:"key1",name:"fixture",scopes:["posts.read"],userId:"u1"});
+    const service=new AdminResourceService(prismaMock({apiToken:{create}}));
+    await service.create("api-tokens",{name:"fixture",scopes:["posts.read","posts.read"]},{id:"u1",permissions:["api-tokens.create","posts.read"]});
+    expect(create).toHaveBeenCalledWith({data:expect.objectContaining({name:"fixture",scopes:["posts.read"],userId:"u1"})});
+  });
+});
