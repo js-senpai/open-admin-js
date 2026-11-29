@@ -30,7 +30,7 @@ export const defaultFileValidation: FileValidation = {
 export class LocalStorage implements StorageDriver {
   constructor(private readonly root = resolve(process.env.UPLOADS_ROOT || "uploads")) {}
   private async location(path: string) {
-    if (!/^uploads\/[a-f0-9]{48}$/.test(path)) throw new Error("Invalid storage key");
+    if (path.length !== 56 || !/^uploads\/[a-f0-9]{48}$/.test(path)) throw new Error("Invalid storage key");
     await mkdir(this.root, {recursive:true,mode:0o700});
     const stat = await lstat(this.root);
     if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error("Invalid storage root");

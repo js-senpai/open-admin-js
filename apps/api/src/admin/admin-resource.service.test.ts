@@ -9,6 +9,7 @@ import { AdminResourceService } from "./admin-resource.service";
 import type { PrismaService } from "../common/prisma.service";
 import { LocalStorage } from "@openadminjs/storage";
 import { pluginRuntime } from "../plugins/plugin-runtime";
+import { registerResourceHooks, unregisterResourceHooksBySource } from "../resources/resource-hooks.registry";
 
 function prismaMock(overrides: Record<string, unknown> = {}): PrismaService {
   const auditCreate = vi.fn().mockResolvedValue({});
@@ -177,7 +178,7 @@ describe("private upload media lifecycle", () => {
   const input = { filename: "notes.txt", mimeType: "text/plain", contentBase64: "aGk=" };
   const user = { id: "u1", permissions: ["files.create", "files.read"] };
   const source = "test.upload";
-  afterEach(() => { pluginRuntime.removeBySource(source); vi.restoreAllMocks(); });
+  afterEach(() => { pluginRuntime.removeBySource(source); unregisterResourceHooksBySource(source); vi.restoreAllMocks(); });
 
   it("rejects invalid transformed content before storage", async () => {
     const put = vi.spyOn(LocalStorage.prototype, "put");
@@ -200,6 +201,17 @@ describe("private upload media lifecycle", () => {
     expect(put).toHaveBeenCalledWith(Buffer.from("%PDF-1.7"),expect.objectContaining({filename:"report.pdf",mimeType:"application/pdf",size:8}));
     expect(later).toHaveBeenCalledWith(expect.objectContaining({fileId:"f1",size:8}));
     expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("rejects resource hook changes to the stored file key and cleans up", async () => {
+    const key = "uploads/" + "a".repeat(48);
+    vi.spyOn(LocalStorage.prototype, "put").mockResolvedValue({filename:input.filename,mimeType:input.mimeType,path:key,size:2});
+    const remove = vi.spyOn(LocalStorage.prototype, "delete").mockResolvedValue();
+    const create = vi.fn();
+    registerResourceHooks("files", { beforeCreate: ctx => { ctx.data.path = "uploads/" + "b".repeat(48); } }, { source });
+    await expect(new AdminResourceService(prismaMock({fileAsset:{create}})).uploadFile(input,user)).rejects.toBeInstanceOf(BadRequestException);
+    expect(create).not.toHaveBeenCalled();
+    expect(remove).toHaveBeenCalledWith(key);
   });
 
   it("cleans up stored bytes if metadata creation fails", async () => {

@@ -159,6 +159,9 @@ export class AdminResourceService {
       await runBeforeCreate(name, resource, hookUser, tx, payload);
       const validated = parseWritePayload(resource, "create", safeData(resource, payload, "create", user));
       if (name === "notifications") validated.userId = user.id;
+      if (name === "files" && ["filename", "path", "mimeType", "size"].some(key => validated[key] !== data[key])) {
+        throw new BadRequestException("Resource hooks must not change stored file metadata");
+      }
       const created = await txDelegate.create({ data: validated });
       await tx.auditLog.create({
         data: { userId: user.id, resource: name, resourceId: (created as { id?: string }).id, action: "create", before: Prisma.JsonNull, after: auditSnapshot(resource, created) as object }

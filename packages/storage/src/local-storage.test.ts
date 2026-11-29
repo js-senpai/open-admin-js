@@ -12,6 +12,7 @@ describe("private local storage",()=>{
     expect(file.path).toMatch(/^uploads\/[a-f0-9]{48}$/);
     expect((await storage.read(file.path)).toString()).toBe("hello");
     await expect(storage.read("../secret")).rejects.toThrow();
+    await expect(storage.read(file.path + "\n")).rejects.toThrow("Invalid storage key");
     await writeFile(join(root,"secret"),"secret");
     const key="a".repeat(48);
     await symlink(join(root,"secret"),join(root,key));
