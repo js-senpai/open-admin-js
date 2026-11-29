@@ -100,3 +100,36 @@ describe("nested response hardening",()=>{
     expect(sanitizeRecord(nested,{payload},user)).toEqual({payload:{ok:1}});
   });
 });
+
+describe("bounded resource queries",()=>{
+  const config:ResourceConfig={...resource,fields:{...resource.fields,amount:{type:"number",filterable:true,searchable:true},price:{type:"decimal",filterable:true,sortable:true},relationId:{type:"relation",filterable:true},payload:{type:"json",filterable:true,searchable:true,sortable:true},active:{type:"boolean",filterable:true,searchable:true},createdAt:{type:"datetime",filterable:true,sortable:true}}};
+  it("only searches compatible and readable fields, with empty search omitted",()=>{
+    vi.stubEnv("DATABASE_URL","file:test.db");
+    expect(buildWhere(config,{search:"  text  "},user)).toEqual({AND:[{OR:[{name:{contains:"text"}}]}]});
+    expect(buildWhere(config,{search:"   "},user)).toBeUndefined();
+    expect(buildWhere({...config,fields:{amount:{type:"number",searchable:true}}},{search:"text"},user)).toEqual({AND:[{OR:[]}]});
+  });
+  it("rejects malformed, repeated and oversized search/filter input",()=>{
+    for(const query of [{search:["a","b"]},{search:1},{search:"x".repeat(257)},{"filter[name]":{value:"x"}},{"filter[name]":["a","b"]},{"filter[name]":null},{"filter[name": "x"},{"filter[name][eq][x]":"x"},{"filter[name][contains]":"x".repeat(1025)},Object.fromEntries(Array.from({length:33},(_,i)=>["filter[f"+i+"]","x"]))]) {
+      expect(()=>buildWhere(config,query,user)).toThrow(BadRequestException);
+    }
+  });
+  it("preserves explicit in arrays including commas and rejects invalid or excessive lists",()=>{
+    expect(buildOperatorClause(config,"name","in",["a,b","c"],user)).toEqual({name:{in:["a,b","c"]}});
+    expect(buildOperatorClause(config,"amount","in","1, 2",user)).toEqual({amount:{in:[1,2]}});
+    for(const input of ["", "a,,b", [], ["a",{}], Array(101).fill("a")])expect(()=>buildOperatorClause(config,"name","in",input,user)).toThrow(BadRequestException);
+  });
+  it("validates decimal syntax, dates and operator compatibility",()=>{
+    for(const value of ["0x10","0b11","Infinity","1e999"," "])expect(()=>buildOperatorClause(config,"amount","eq",value,user)).toThrow(BadRequestException);
+    expect(buildOperatorClause(config,"price","gte","12345678901234567890.1234",user)).toEqual({price:{gte:"12345678901234567890.1234"}});
+    expect(buildOperatorClause(config,"createdAt","eq","2025-02-28",user)).toEqual({createdAt:new Date("2025-02-28")});
+    for(const value of ["2025-02-30","01/02/2025","2025-02-28T10:00:00","2025-02-28T25:00:00Z"])expect(()=>buildOperatorClause(config,"createdAt","eq",value,user)).toThrow(BadRequestException);
+    for(const [field,op] of [["active","gt"],["relationId","contains"],["payload","eq"]])expect(()=>buildOperatorClause(config,field!,op!,"1",user)).toThrow(BadRequestException);
+  });
+  it("keeps authorized sort fallback but rejects malformed syntax and disallows structured sort",()=>{
+    expect(buildOrderBy(config,"payload:asc",user)).toEqual({createdAt:"asc"});
+    expect(buildOrderBy(config,"confidential:asc",user)).toEqual({createdAt:"asc"});
+    expect(buildOrderBy(config,"price:asc",user)).toEqual({price:"asc"});
+    for(const value of ["name:sideways","name:asc:extra",["name:asc"],"x".repeat(129)])expect(()=>buildOrderBy(config,value as never,user)).toThrow(BadRequestException);
+  });
+});

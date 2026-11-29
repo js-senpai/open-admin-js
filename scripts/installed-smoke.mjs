@@ -113,6 +113,14 @@ try {
   console.log("Audit regression: role/realm, legacy accounts, upload, payment, reset, GraphQL and Swagger checks passed");
 
   assert((await request("/admin/resources/posts", "GET", undefined, accessToken)).ok);
+  for(const query of ["page=0x10","page=1000002&limit=1","search="+ "x".repeat(257),"search=a&search=b","filter%5Bstatus%5D%5Bin%5D=a,,b","filter%5Bstatus%5D%5Bbogus%5D=a","sort=title:sideways"]) {
+    const invalid=await request("/admin/resources/posts?"+query,"GET",undefined,accessToken);
+    assert.equal(invalid.status,400,"Invalid query must be rejected");
+  }
+  const invalidGql=await request("/graphql","POST",{query:"query($filter: JSON){adminResourceList(name: \"posts\", filter: $filter)}",variables:{filter:{status:{in:[]}}}},accessToken);
+  assert(invalidGql.data?.errors?.length&&!invalidGql.data?.data?.adminResourceList,"Invalid GraphQL filter must be rejected");
+  const validGql=await request("/graphql","POST",{query:"query($filter: JSON){adminResourceList(name: \"posts\", filter: $filter)}",variables:{filter:{status:{in:["draft","published"]}}}},accessToken);
+  assert(!validGql.data?.errors&&Array.isArray(validGql.data?.data?.adminResourceList?.data),"Valid GraphQL in filter failed");
   const slug = "release-smoke-" + Date.now();
   const post = await request("/admin/resources/posts", "POST", { title: "Release smoke", slug, status: "draft" }, accessToken);
   assert(post.ok, "Create failed: " + post.status);

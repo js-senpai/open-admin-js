@@ -153,3 +153,20 @@ describe("redacted JSON update safety",()=>{
     expect(update).toHaveBeenCalledWith(expect.objectContaining({data:{group:"new"}}));
   });
 });
+
+describe("query bounds before database calls",()=>{
+  it("rejects excessive offsets and non-decimal pagination input",async()=>{
+    const findMany=vi.fn(),count=vi.fn();
+    const service=new AdminResourceService(prismaMock({post:{findMany,count}}));
+    for(const query of [{page:"0x10"},{page:["1","2"]},{page:true},{page:"1000002",limit:"1"},{limit:"1e2"},{sort:["title:asc","title:desc"]},{search:"x".repeat(257)}])await expect(service.list("posts",query,{id:"u1",permissions:["posts.read"]})).rejects.toBeInstanceOf(BadRequestException);
+    expect(findMany).not.toHaveBeenCalled();expect(count).not.toHaveBeenCalled();
+  });
+  it("shares global search validation and never queries on invalid input",async()=>{
+    const findMany=vi.fn();
+    const service=new AdminResourceService(prismaMock({post:{findMany}}));
+    const user={id:"u1",permissions:["posts.read"]};
+    await expect(service.globalSearch(["a","b"] as never,user)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.globalSearch("x".repeat(257),user)).rejects.toBeInstanceOf(BadRequestException);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+});
