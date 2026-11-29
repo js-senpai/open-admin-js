@@ -35,6 +35,14 @@
         ".github/workflows/engineering-baseline.yml",
         "specs/M2-13-supply-chain/acceptance.md"
       ]
+    },
+    {
+      "id": "AC-06",
+      "tests": [
+        "scripts/test-runtime.mjs",
+        ".github/workflows/ci.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
     }
   ]
 }

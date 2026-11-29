@@ -6,3 +6,5 @@ AC-03: Collect a read-only production dependency audit and installed dependency 
 AC-04: Record upstream pins, documented limitations and exact test evidence. A standardized release-artifact SBOM, full advisory triage, secret history scan, container digest pins and production release approval remain separate open gates.
 
 AC-05: Collect independent production and development dependency audit evidence using the existing installed workspace. Print only structured severity counts, unique advisory count and validated package names; retain raw JSON, stderr and command exit status. Invalid output, findings or command failure must not pass. Add regression fixtures for clean, unavailable, non-clean and unsafe output cases.
+
+AC-06: Generate a CycloneDX production dependency graph from the existing successfully installed runtime consumer with npm sbom, without a second installation or new runner. Preserve smoke tests and fail on SBOM generation error or missing graph. This covers the tested combined runtime consumer only; per-artifact inventories, independent resolution and secret scanning remain open.
