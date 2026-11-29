@@ -3,4 +3,6 @@
 - [x] Define acceptance and proposed ADR
 - [x] Implement maintenance durable intent and recovery
 - [x] Author regression and integration fixtures
-- [ ] Run exact-head checks and review remaining external effects
+- [x] Add test-only payment linkage and webhook reconciliation guards
+- [x] Inspect mail, storage and resource-hook effect boundaries
+- [ ] Run exact-head checks and complete general outbox/provider acceptance
