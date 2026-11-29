@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 export function scanAddedLines(diff) {
   const findings = new Set();
   for (const line of diff.split("\n")) {
-    if (!line.startsWith("+") || line.startsWith("+++")) continue;
+    if (!line.startsWith("+") || line.startsWith("+++ ")) continue;
     const value = line.slice(1);
     if (/^(<{7} |={7}$|>{7} )/.test(value)) findings.add("merge conflict marker");
     if (/-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|AKIA[A-Z0-9]{16}|sk_live_[A-Za-z0-9]{16,}|npm_[A-Za-z0-9]{30,})\b/.test(value)) findings.add("potential credential");

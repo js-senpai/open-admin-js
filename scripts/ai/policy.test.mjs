@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { validateSpecs } from "./check-spec.mjs";
@@ -29,3 +29,8 @@ test("reject malformed manifest",t=>{const f=fixture(t);f.put("specs/OA-1-test/a
 test("policy reports missing canonical files",t=>{const f=fixture(t);assert.ok(validatePolicy(f.root).some(x=>x.includes("AGENTS.md")));});
 test("behavior path classification and same-spec traceability",()=>{assert.equal(requiresSpec(["apps/api/src/a.ts"]),true);assert.equal(requiresSpec(["README.md","packages/cli/package.json"]),false);assert.equal(hasSpecChange(["specs/OA-1/spec.md","specs/OA-2/acceptance.json"]),false);assert.equal(hasSpecChange(["specs/OA-1/spec.md","specs/OA-1/acceptance.json"]),true);});
 test("staged scanner flags additions without returning credential contents",()=>{const secret="gh"+"p_"+"A".repeat(36);assert.deepEqual(scanAddedLines("-"+secret+"\n+ordinary"),[]);assert.deepEqual(scanAddedLines("+"+secret),["potential credential"]);assert.deepEqual(scanAddedLines("+<<<<<<< HEAD"),["merge conflict marker"]);});
+
+test("deleted spec files do not satisfy changed-path policy",()=>{const paths=["specs/OA-1/spec.md","specs/OA-1/acceptance.json"];assert.equal(hasSpecChange(paths,p=>!p.endsWith("spec.md")),false);assert.equal(hasSpecChange(paths,()=>true),true);});
+test("workflow and hook changes require a spec",()=>{assert.equal(requiresSpec([".github/workflows/ci.yml"]),true);assert.equal(requiresSpec([".githooks/pre-push"]),true);});
+
+test("empty spec directory is rejected",t=>{const f=fixture(t);rmSync(join(f.root,"specs/OA-1-test"),{recursive:true});assert.ok(validateSpecs(f.root).includes("No concrete specifications found"));});

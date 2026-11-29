@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 export function validateSpecs(root) {
   const errors = [];
   const ids = new Set();
+  let count = 0;
   const specs = resolve(root, "specs");
   if (!existsSync(specs)) return ["Missing specs directory"];
   const realRoot = realpathSync(root);
@@ -18,6 +19,7 @@ export function validateSpecs(root) {
   };
   for (const dir of readdirSync(specs, { withFileTypes: true })) {
     if (dir.name === "_template" || !dir.isDirectory()) continue;
+    count++;
     const prefix = "specs/" + dir.name + "/";
     for (const name of ["spec.md", "plan.md", "tasks.md", "acceptance.json"]) {
       if (!safeFile(prefix + name)) errors.push(prefix + "missing " + name);
@@ -39,6 +41,7 @@ export function validateSpecs(root) {
       for (const id of declared) if (!seen.has(id)) errors.push(prefix + "unmapped " + id);
     } catch { errors.push(prefix + "invalid acceptance manifest"); }
   }
+  if (!count) errors.push("No concrete specifications found");
   return errors;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
