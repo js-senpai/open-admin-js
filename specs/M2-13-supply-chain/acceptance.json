@@ -43,6 +43,16 @@
         ".github/workflows/ci.yml",
         "specs/M2-13-supply-chain/acceptance.md"
       ]
+    },
+    {
+      "id": "AC-07",
+      "tests": [
+        "scripts/ai/runtime-artifacts.test.mjs",
+        "scripts/test-runtime.mjs",
+        "scripts/publish-runtime.mjs",
+        "scripts/stage-runtime-bootstrap.mjs",
+        ".github/workflows/ci.yml"
+      ]
     }
   ]
 }
