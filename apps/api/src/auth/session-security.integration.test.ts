@@ -78,4 +78,25 @@ describe.skipIf(process.env.OPENADMIN_SESSION_DB_TEST !== "1")("session lifecycl
     await expect(service.issueSession(user.id,"admin",{passwordHash:user.passwordHash})).rejects.toMatchObject({response:{code:"AUTH_INVALID"}});
     expect(await db.session.count({where:{userId:user.id,revokedAt:null}})).toBe(0);
   },30000);
+  it("serializes concurrent password reset requests before any mail submission",async()=>{
+    const {user}=await fixture();
+    const sendPasswordReset=vi.fn().mockResolvedValue({});
+    const auth=new AuthService(db as never,jwt,new ConfigService(),{sendPasswordReset} as never);
+    const responses=await Promise.all(Array.from({length:4},()=>auth.forgotPassword(user.email)));
+    expect(responses.every(response=>response.ok&&response.message===responses[0]?.message)).toBe(true);
+    expect(await db.passwordResetToken.count({where:{userId:user.id}})).toBe(1);
+    expect(await db.auditLog.count({where:{userId:user.id,action:"password.reset.requested"}})).toBe(1);
+    expect(sendPasswordReset).toHaveBeenCalledTimes(1);
+    const raw=sendPasswordReset.mock.calls[0]?.[2];
+    expect(typeof raw).toBe("string");
+    const token=await db.passwordResetToken.findFirstOrThrow({where:{userId:user.id}});
+    expect(token.tokenHash).toBe(hash(raw));
+    // Move the fixture outside the 60-second issuance window; a new explicit
+    // request can recover from lost mail without replaying the old credential.
+    await db.passwordResetToken.update({where:{id:token.id},data:{expiresAt:new Date(Date.now()+28*60*1000)}});
+    await auth.forgotPassword(user.email);
+    expect(await db.passwordResetToken.count({where:{userId:user.id}})).toBe(2);
+    expect(sendPasswordReset).toHaveBeenCalledTimes(2);
+    expect(sendPasswordReset.mock.calls[1]?.[2]).not.toBe(raw);
+  },30000);
 });

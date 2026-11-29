@@ -2,6 +2,8 @@
 
 ## Unreleased (RC2 candidate)
 
+- Mail: durable one-shot claims for built-in logical messages, generic uncertain-delivery handling, atomic password-reset token/audit and a 60-second issuance cooldown. No automatic SMTP replay.
+
 - Storage: transactionally record opaque file deletion intents, preserve referenced keys, opt in to volume-scoped recovery, and retain bytes on ambiguous upload commits.
 
 - Test-mode commerce: confirm provider checkout identity and durable linkage before returning URLs; retain early known-order full refunds for signed redelivery and reject incompatible payment transitions. No live payments enabled.

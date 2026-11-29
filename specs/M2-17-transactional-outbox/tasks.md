@@ -8,4 +8,5 @@
 - [ ] Run exact-head checks and complete general outbox/provider acceptance
 - [x] Implement durable file deletion and safe upload failure handling (AC-06/07)
 - [x] Verify storage regressions and disposable PostgreSQL/temporary filesystem recovery in exact-head CI
-- [ ] Implement durable mail submission claims and password-reset cooldown (AC-08/09)
+- [x] Implement durable mail submission claims and password-reset cooldown (AC-08/09)
+- [ ] Verify mail regressions and disposable PostgreSQL concurrent reset requests

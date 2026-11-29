@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, Optional, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable, Logger, Optional, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { DEFAULT_AUTH_REALM } from "@openadminjs/permissions";
@@ -9,6 +9,7 @@ import { MailService } from "../mail/mail.service";
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(JwtService) private readonly jwt: JwtService,
@@ -216,32 +217,45 @@ export class AuthService {
   }
 
   async forgotPassword(email: string) {
-    const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user || user.status !== "active") return { ok: true, message: "If the email exists, reset instructions will be sent." };
+    const response = { ok: true, message: "If the email exists, reset instructions will be sent." };
+    try {
+      const user = await this.prisma.user.findUnique({ where: { email } });
+      if (!user || user.status !== "active") return response;
 
-    const rawToken = randomBytes(32).toString("base64url");
-    const tokenHash = this.hashToken(rawToken);
-    const expiresAt = new Date(Date.now() + 1000 * 60 * 30);
-
-    await this.prisma.passwordResetToken.create({
-      data: {
-        userId: user.id,
-        tokenHash,
-        expiresAt
-      }
-    });
-
-    await this.prisma.auditLog.create({
-      data: { userId: user.id, action: "password.reset.requested", resource: "auth", after: { expiresAt } }
-    });
-
-    if (this.mail) {
-      await this.mail.sendPasswordReset(user.email, user.name ?? user.email, rawToken).catch(() => {
-        // Don't fail the request if mail sending fails
+      const rawToken = randomBytes(32).toString("base64url");
+      const tokenHash = this.hashToken(rawToken);
+      const issued = await this.prisma.$transaction(async tx => {
+        // Acquire the same credential-bound user row as reset/session issuance.
+        const locked = await tx.user.updateMany({
+          where: { id: user.id, status: "active", email: user.email, passwordHash: user.passwordHash },
+          data: { refreshTokenHash: null }
+        });
+        if (locked.count !== 1) return false;
+        const now = Date.now();
+        const lifetime = 30 * 60 * 1000;
+        // Existing schema has no createdAt. Tokens issued by this service have a
+        // fixed 30-minute lifetime, so expiry represents the issuance window.
+        const recent = await tx.passwordResetToken.findFirst({
+          where: { userId: user.id, usedAt: null, expiresAt: { gt: new Date(now + lifetime - 60000) } },
+          select: { id: true }
+        });
+        if (recent) return false;
+        const expiresAt = new Date(now + lifetime);
+        await tx.passwordResetToken.create({ data: { userId: user.id, tokenHash, expiresAt } });
+        await tx.auditLog.create({
+          data: { userId: user.id, action: "password.reset.requested", resource: "auth", after: { expiresAt } }
+        });
+        return true;
       });
+      if (issued && this.mail) {
+        // The raw reset credential stays in memory and is never put in the outbox.
+        await this.mail.sendPasswordReset(user.email, user.name ?? user.email, rawToken);
+      }
+    } catch {
+      // Do not expose account existence through different DB/transport errors.
+      this.logger.warn("Password reset request could not be completed");
     }
-
-    return { ok: true, message: "If the email exists, reset instructions will be sent." };
+    return response;
   }
 
   async resetPassword(token: string, password: string) {
