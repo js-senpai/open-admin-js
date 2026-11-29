@@ -12,8 +12,16 @@ let result={status:"preflight-failed",registrySmoke:"not-run",scaffoldGeneration
 const save=()=>writeFileSync(reportPath,JSON.stringify(result,null,2)+"\n");
 let cwd;
 function run(command,args,options={}) {
-  const r=spawnSync(command,args,{cwd:options.cwd??cwd,stdio:options.quiet?"ignore":"inherit",timeout:5*60*1000,env:{...process.env,NPM_CONFIG_REGISTRY:"https://registry.npmjs.org",NPM_CONFIG_IGNORE_SCRIPTS:"true",...options.env}});
-  if(r.error||r.status!==0)throw Error("Registry consumer step failed: "+command);
+  const r=spawnSync(command,args,{cwd:options.cwd??cwd,stdio:options.quiet?["ignore","pipe","pipe"]:"inherit",encoding:"utf8",maxBuffer:1024*1024,timeout:5*60*1000,env:{...process.env,NPM_CONFIG_REGISTRY:"https://registry.npmjs.org",NPM_CONFIG_IGNORE_SCRIPTS:"true",...options.env}});
+  if(r.error||r.status!==0) {
+    const label=options.label??command;
+    // Only generated disposable credentials exist in the quiet scaffold subprocess.
+    // Preserve stderr diagnostics; never print the generated password or stdout.
+    let diagnostic=options.quiet?String(r.stderr??""):"";
+    for(const value of Object.values(options.env??{}))if(value)diagnostic=diagnostic.split(value).join("[redacted]");
+    if(diagnostic)console.error(diagnostic.slice(-2000));
+    throw Error("Registry consumer step failed: "+label+" (exit "+(r.status??"unknown")+")");
+  }
 }
 try {
   const plan=recoveryPlan(JSON.parse(readFileSync(join(out,"registry.json"),"utf8")),JSON.parse(readFileSync(join(original,"runtime-manifest.json"),"utf8")));
@@ -30,7 +38,7 @@ try {
   const generated=join(cwd,"generated");mkdirSync(generated);
   for(const pm of ["pnpm","npm","yarn"]) {
     const name="registry-"+pm;
-    run(process.execPath,[executable,"create",name,"--pm",pm,"--db","sqlite","--admin-email","admin@example.test","--admin-password-env","OA_FIXTURE_PASSWORD","--skip-redis","--no-git","--non-interactive","--no-install","--runtime","registry"],{cwd:generated,quiet:true,env:{OA_FIXTURE_PASSWORD:randomBytes(24).toString("hex")}});
+    run(process.execPath,[executable,"create",name,"--pm",pm,"--db","sqlite","--admin-email","admin@example.test","--admin-password-env","OA_FIXTURE_PASSWORD","--skip-redis","--no-git","--non-interactive","--no-install","--runtime","registry"],{cwd:generated,quiet:true,label:"generate "+pm,env:{OA_FIXTURE_PASSWORD:randomBytes(24).toString("hex")}});
     validateScaffoldContract(readScaffoldContract(join(generated,name),versions),versions);
     result.scaffolds.push({packageManager:pm,status:"passed-generation-only"});save();console.log("Registry scaffold generation passed:",pm);
   }

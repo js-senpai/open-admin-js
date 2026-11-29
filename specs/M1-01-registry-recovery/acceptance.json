@@ -18,7 +18,8 @@
       "tests": [
         "scripts/ai/recovery.test.mjs",
         "scripts/ai/registry-consumer.mjs",
-        "scripts/ai/scaffold-contract.mjs"
+        "scripts/ai/scaffold-contract.mjs",
+        ".github/workflows/engineering-baseline.yml"
       ]
     },
     {

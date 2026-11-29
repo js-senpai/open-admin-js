@@ -17,3 +17,5 @@ Actual publication and provenance decisions require maintainer approval. No auto
 
 ## Independent CLI acceptance
 Even while runtime registry installation is blocked, install only the verified public CLI in an isolated directory and generate pnpm/npm/yarn projects in registry mode with --no-install, SQLite and no Git. Verify exact runtime pins, no local runtime overrides or copied runtime package directories, no local archive directory, and no runtime TypeScript aliases in each generated project. This is generation-only, not proof the generated projects can install or run. Verify every occurrence of an OpenAdminJS candidate in the consumer lock, including nested dependencies, not just top-level entries.
+
+Generation smoke requires the explicitly requested package managers on PATH even with --no-install (published CLI resolvePackageManager). CI installs pinned pnpm and Yarn into temporary tooling, without modifying workspace dependencies. Failure diagnostics identify the package manager and redact the generated fixture password.

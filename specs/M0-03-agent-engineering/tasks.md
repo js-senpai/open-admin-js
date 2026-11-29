@@ -3,4 +3,4 @@
 - [x] M0-03b: Spec validation and negative tests
 - [x] M0-03c: Hook scripts and activation guide
 - [x] M0-03d: CI and PR evidence (a395c5d passed; recheck final head)
-- [ ] M0-03e: Review actual results and close acceptance
+- [x] M0-03e: Review hook smoke evidence (Linux/Windows 12/12; final PR acceptance and owner review pending)

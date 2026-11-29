@@ -26,6 +26,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install pinned package managers for generation-only smoke
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/oa-pm-tools" --ignore-scripts --no-audit --no-fund --save-exact pnpm@9.15.0 yarn@1.22.22
+          echo "$RUNNER_TEMP/oa-pm-tools/node_modules/.bin" >> "$GITHUB_PATH"
       - run: node --test scripts/ai/baseline.test.mjs scripts/ai/recovery.test.mjs
       - uses: actions/download-artifact@v4
         continue-on-error: true
