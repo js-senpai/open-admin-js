@@ -56,3 +56,5 @@ M2-05 further hardens unpublished Nest/CLI RC2 query contracts. New request boun
 M2-06 changes bundled API lifecycle semantics (unpublished CLI RC2). Lifecycle ctx.prisma is a transaction client; after hooks run before commit and may no longer perform independent external effects. See docs/resource-lifecycle-transactions.md. No runtime dependency or schema version change.
 
 M2-07 hardens the bundled admin BFF contract in unpublished CLI RC2. Only JSON and dedicated file attachments are supported; custom plugin routes returning active HTML or other media need a separate isolated delivery route. No npm publication.
+
+M2-08 adds bounded authentication proxy requests/responses (login 16 KiB/15s; upstream JSON 64 KiB/30s), safe token checks, generic error responses, no-store/no-referrer and defensive OIDC callback validation. Prior BFF test constructor type fixed. Combined CI pending; no production IdP/SMTP/payment acceptance or publication. See docs/m2-security-review.md.

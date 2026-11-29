@@ -1,0 +1,17 @@
+# M2 security review — candidate, not release approval
+
+Reviewed source and recorded CI for M2-02 through M2-08. Previously successful full CI at b130a1f included five real PostgreSQL lifecycle rollback tests. BFF head 39fba9a passed all four installed smoke jobs, but workspace lint failed on NextRequest test typing. M2-08 fixes that fixture and adds bounded authentication proxies. Final combined CI is required before marking this slice accepted.
+
+| Area | Evidence / remaining boundary |
+| --- | --- |
+| Generic Nest response | CI 46235176330 passed REST/GraphQL across three providers; sensitive-key projection is not arbitrary nested RBAC. Dedicated authorized editors remain needed. |
+| Query bounds | CI 46238203405 passed; limits not load-tested. |
+| Payments | CI 46235176330 passed; adapter signature tests synthetic, Store restricted to test profile. Live reconciliation and durable idempotency remain release gates. |
+| Mail | CI 46235935983 passed; raw caller HTML trusted; live SMTP and TLS not verified. |
+| Lifecycle | CI 46238535181 passed five actual PostgreSQL rollback tests. External I/O and custom actions/media/API hooks remain outside rollback; outbox needed. |
+| BFF | CI 46239468229 installed flows passed, test typing failed; combined acceptance pending. Auth login body 16 KiB /15s, upstream auth JSON 64 KiB /30s. No live IdP. Generic response stream quota and reverse proxy resource limits remain operator concerns. |
+| Plugin trust | In-process trusted code is not a sandbox. Do not advertise sandbox isolation; trusted plugin review/capability enforcement requires separate acceptance. |
+| Preferences | Browser localStorage is per-resource; no tokens or private records stored there by design. Per-user preference isolation and shared-device behavior remain UX/security follow-up. |
+| Release | Historical RC1 registry recovery incomplete (auth/resource/core missing); RC2 source candidates unpublished. No promotion of latest, deploy or main merge without owner approval. |
+
+The implemented slices do not imply a complete security audit or production readiness. Require final green CI, independent review of all changes, package version/integrity verification, actual provider acceptance where enabled, and explicit owner release approval. Existing mock-based tests and CI coverage are evidence of tested behavior, not guarantees against all vulnerabilities. Prior audit roadmap remains authoritative; unresolved items must not be removed or silently counted as done. 
