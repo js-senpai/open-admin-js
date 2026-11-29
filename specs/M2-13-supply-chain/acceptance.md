@@ -20,3 +20,5 @@
 
 - AC-10 exact head 3830642: CI 46258810916 and diagnostics 46258810930 passed; engineering baseline 46258810867 failed; agent 46258810899 failed on unmapped AC-10 on Linux and Windows. The Linux history scan returned 3070 objects, 1451 blobs, no recognized findings. AC-10 mapping restored in e67be90; new-head policy CI pending.
 - AC-11: local Node 22.16.0 / npm 10.9.2 RED missing module, GREEN 7/7 standalone archive tests using real offline npm pack and GNU tar, including rerun with shared rules. Added runtime integration assertion, not run locally. Actual CLI and 13 runtime archives, complete policy checks and exact-head CI NOT RUN locally (checkout DNS and pnpm unavailable). No publication or staging.
+
+- AC-12: local Node 22.16.0 RED missing module, GREEN 6/6 scoped policy fixtures. Official Docker Hub tag API returned all four OCI index digests with Linux amd64/arm64 metadata. Existing CI/root Dockerfile/Compose image references pinned; exact-head policy CI, Docker pulls/build and Compose startup NOT RUN locally (Docker and registry DNS unavailable). No release authorization.
