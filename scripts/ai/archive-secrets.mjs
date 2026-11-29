@@ -26,8 +26,10 @@ export function verifyCliArchive(directory,{maxExpandedBytes=128*MiB}={}) {
   const files=readdirSync(dir).filter(n=>/\.tgz$/i.test(n));
   if(files.length!==1||!/^openadminjs-\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?\.tgz$/.test(files[0])) throw Error('Invalid CLI archive set');
   const name=files[0], path=join(dir,name), bytes=readRegular(path,128*MiB);
-  const expected=createHash('sha256').update(bytes).digest('hex')+'  '+name+'\n';
-  if(readRegular(join(dir,'SHA256SUMS'),4096).toString('utf8')!==expected)throw Error('CLI checksum mismatch');
+  const hash=createHash('sha256').update(bytes).digest('hex');
+  const checksum=readRegular(join(dir,'SHA256SUMS'),4096).toString('utf8');
+  // CI uses sha256sum ./*.tgz; permit only that exact relative prefix or the basename.
+  if(checksum!==hash+'  '+name+'\n'&&checksum!==hash+'  ./'+name+'\n')throw Error('CLI checksum mismatch');
   assertNoRecognizableSecrets(gunzipSync(bytes,{maxOutputLength:maxExpandedBytes}));
   // GNU tar handles npm's long-path metadata. Never extract or print member names.
   const listing=execFileSync('tar',['--list','--gzip','--file',path,'--quoting-style=escape'],{encoding:'utf8',maxBuffer:8*MiB,timeout:30000,stdio:['ignore','pipe','pipe'],env:{...process.env,LC_ALL:'C'}});

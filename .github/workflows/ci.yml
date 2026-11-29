@@ -227,7 +227,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter openadminjs build
-      - run: node --test scripts/ai/archive-secrets.test.mjs
+      - run: node --test scripts/ai/archive-secrets.test.mjs scripts/ai/cli-checksum.test.mjs
       - name: Pack and validate contents
         working-directory: packages/cli
         run: |

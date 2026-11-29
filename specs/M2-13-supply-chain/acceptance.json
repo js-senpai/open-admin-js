@@ -90,7 +90,8 @@
         "scripts/ai/runtime-members.test.mjs",
         ".github/workflows/ci.yml",
         ".github/workflows/publish-cli.yml",
-        "specs/M2-13-supply-chain/acceptance.md"
+        "specs/M2-13-supply-chain/acceptance.md",
+        "scripts/ai/cli-checksum.test.mjs"
       ]
     },
     {
