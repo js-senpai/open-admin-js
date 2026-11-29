@@ -10,4 +10,5 @@
 - [x] Verify storage regressions and disposable PostgreSQL/temporary filesystem recovery in exact-head CI
 - [x] Implement durable mail submission claims and password-reset cooldown (AC-08/09)
 - [x] Verify mail regressions and disposable PostgreSQL concurrent reset requests in exact-head CI
-- [ ] Implement optional Payments SDK idempotency and mock replay (AC-10/11)
+- [x] Implement optional Payments SDK idempotency and mock replay (AC-10/11)
+- [ ] Verify package tests, installed runtime consumer and exact-head CI

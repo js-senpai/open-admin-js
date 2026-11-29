@@ -8,6 +8,9 @@
 //     : new MockPaymentProvider();
 // ──────────────────────────────────────────────────────────────────────────────
 
+import { randomUUID } from "node:crypto";
+import { MockReplayCache, providerOperationKey, requestFingerprint } from "./idempotency.js";
+
 export type Currency = string; // ISO 4217, e.g. "USD", "EUR"
 
 export type OrderLineItem = {
@@ -22,6 +25,8 @@ export type OrderLineItem = {
 export type CheckoutInput = {
   /** Your internal order ID */
   orderId: string;
+  /** Optional opaque persisted operation key; reuse only for the same immutable request. */
+  idempotencyKey?: string;
   lineItems: OrderLineItem[];
   currency: Currency;
   /** Where to redirect after successful payment */
@@ -58,6 +63,8 @@ export type WebhookEvent = {
 
 export type RefundInput = {
   providerTransactionId: string;
+  /** Optional opaque persisted operation key; use a distinct key per intended refund. */
+  idempotencyKey?: string;
   /** Amount in cents. If omitted → full refund. */
   amount?: number;
   reason?: string;
@@ -124,6 +131,35 @@ function validateRefund(input: RefundInput) {
   if (!input || !nonempty(input.providerTransactionId) || (input.amount !== undefined && !positiveInt(input.amount))) throw new Error("Invalid refund input");
   if (input.reason !== undefined && !["duplicate","fraudulent","requested_by_customer"].includes(input.reason)) throw new Error("Invalid refund reason");
 }
+function checkoutParams(input: CheckoutInput) {
+  const metadata = { ...input.metadata, orderId: input.orderId };
+  return {
+    payment_method_types: ["card" as const],
+    mode: "payment" as const,
+    line_items: input.lineItems.map(item => ({
+      quantity: item.quantity,
+      price_data: {
+        currency: input.currency.toLowerCase(),
+        unit_amount: item.unitAmount,
+        product_data: { name: item.name, description: item.description }
+      }
+    })),
+    customer_email: input.customerEmail,
+    success_url: input.successUrl,
+    cancel_url: input.cancelUrl,
+    metadata,
+    payment_intent_data: { metadata }
+  };
+}
+
+function refundParams(input: RefundInput) {
+  return {
+    payment_intent: input.providerTransactionId,
+    reason: (input.reason as "duplicate" | "fraudulent" | "requested_by_customer" | undefined) ?? "requested_by_customer",
+    ...(input.amount === undefined ? {} : { amount: input.amount })
+  };
+}
+
 function assertMockAllowed() {
   if (process.env.NODE_ENV === "production") throw new Error("Mock payment provider is disabled in production");
 }
@@ -134,20 +170,23 @@ function unknownMock(raw: unknown): WebhookEvent {
 
 export class MockPaymentProvider implements PaymentProvider {
   readonly name = "mock";
+  private readonly checkoutReplay = new MockReplayCache<CheckoutResult>();
+  private readonly refundReplay = new MockReplayCache<RefundResult>();
 
   constructor() { assertMockAllowed(); }
 
   async createCheckout(input: CheckoutInput): Promise<CheckoutResult> {
     assertMockAllowed();
     validateCheckout(input);
-    const sessionId = `mock_sess_${Date.now()}`;
-    const url = checkoutRedirect(input.successUrl);
-    url.searchParams.set("session", sessionId);
-    url.searchParams.set("orderId", input.orderId);
-    return {
-      checkoutUrl: url.toString(),
-      providerSessionId: sessionId
-    };
+    const key = providerOperationKey("checkout", input.idempotencyKey);
+    const fingerprint = key === undefined ? "" : requestFingerprint(checkoutParams(input));
+    return this.checkoutReplay.run(key, fingerprint, () => {
+      const sessionId = "mock_sess_" + randomUUID();
+      const url = checkoutRedirect(input.successUrl);
+      url.searchParams.set("session", sessionId);
+      url.searchParams.set("orderId", input.orderId);
+      return { checkoutUrl: url.toString(), providerSessionId: sessionId };
+    });
   }
 
   async verifyWebhook(rawBody: Buffer | string, _signature: string): Promise<WebhookEvent> {
@@ -174,11 +213,13 @@ export class MockPaymentProvider implements PaymentProvider {
   async refund(input: RefundInput): Promise<RefundResult> {
     assertMockAllowed();
     validateRefund(input);
-    return {
-      providerRefundId: `mock_re_${Date.now()}`,
+    const key = providerOperationKey("refund", input.idempotencyKey);
+    const fingerprint = key === undefined ? "" : requestFingerprint(refundParams(input));
+    return this.refundReplay.run(key, fingerprint, () => ({
+      providerRefundId: "mock_re_" + randomUUID(),
       amount: input.amount ?? 0,
       status: "succeeded"
-    };
+    }));
   }
 }
 
@@ -205,28 +246,12 @@ export class StripePaymentProvider implements PaymentProvider {
 
   async createCheckout(input: CheckoutInput): Promise<CheckoutResult> {
     validateCheckout(input);
+    const key = providerOperationKey("checkout", input.idempotencyKey);
+    const params = checkoutParams(input);
     const stripe = await this.getStripe();
-    const metadata = { ...input.metadata, orderId: input.orderId };
-    const session = await stripe.checkout.sessions.create({
-      payment_method_types: ["card"],
-      mode: "payment",
-      line_items: input.lineItems.map((item) => ({
-        quantity: item.quantity,
-        price_data: {
-          currency: input.currency.toLowerCase(),
-          unit_amount: item.unitAmount,
-          product_data: {
-            name: item.name,
-            description: item.description
-          }
-        }
-      })),
-      customer_email: input.customerEmail,
-      success_url: input.successUrl,
-      cancel_url: input.cancelUrl,
-      metadata,
-      payment_intent_data: { metadata }
-    });
+    const session = key === undefined
+      ? await stripe.checkout.sessions.create(params)
+      : await stripe.checkout.sessions.create(params, { idempotencyKey: key });
 
     if (!nonempty(session.url) || !nonempty(session.id)) throw new Error("Checkout session unavailable");
     checkoutRedirect(session.url);
@@ -269,17 +294,12 @@ export class StripePaymentProvider implements PaymentProvider {
 
   async refund(input: RefundInput): Promise<RefundResult> {
     validateRefund(input);
+    const key = providerOperationKey("refund", input.idempotencyKey);
+    const params = refundParams(input);
     const stripe = await this.getStripe();
-    const params: {
-      payment_intent: string;
-      reason: "duplicate" | "fraudulent" | "requested_by_customer";
-      amount?: number;
-    } = {
-      payment_intent: input.providerTransactionId,
-      reason: (input.reason as "duplicate" | "fraudulent" | "requested_by_customer") ?? "requested_by_customer"
-    };
-    if (input.amount !== undefined) params.amount = input.amount;
-    const refund = await stripe.refunds.create(params as never);
+    const refund = key === undefined
+      ? await stripe.refunds.create(params)
+      : await stripe.refunds.create(params, { idempotencyKey: key });
     return {
       providerRefundId: refund.id,
       amount: refund.amount,
