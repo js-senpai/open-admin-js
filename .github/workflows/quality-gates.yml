@@ -29,6 +29,12 @@ jobs:
       - run: node --test scripts/ai/workflow-pins.test.mjs
       - run: node scripts/ai/check-workflow-pins.mjs
       - run: node scripts/ai/check-policy.mjs
+      - name: Secret history regression tests
+        if: runner.os == 'Linux'
+        run: node --test scripts/ai/secret-history.test.mjs
+      - name: Scan reachable Git history for recognizable credentials
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: node scripts/ai/secret-history.mjs
       - if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

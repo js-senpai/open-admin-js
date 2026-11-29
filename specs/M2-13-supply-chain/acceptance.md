@@ -10,3 +10,7 @@
 - AC-07: standalone Node 22.16.0 RED import failure before implementation; GREEN 6/6 synthetic archive-set fixtures. Full installed smoke, actual registry publication/staging and new-head CI NOT RUN locally. No release authorization.
 
 - AC-08: local Node 22.16.0 RED missing-module failure, then 12/12 member and archive-set tests GREEN; includes actual offline npm 10.9.2 pack. Additional Prisma-style offline pack with schema, empty dependencies and LICENSE passed. Full 13 actual artifacts and exact-head CI NOT RUN locally: GitHub DNS and pnpm unavailable. No publication or staging. Narrow USTAR support requires the actual runtime pack smoke before acceptance.
+
+- AC-08 exact head 4ff2d16: CI 46255098008, agent 46255097863 and diagnostics 46255097921 passed; engineering baseline 46255097890 failed. Installed runtime slice verified by CI; not release approval.
+
+- AC-09: local Node 22.16.0 / Git 2.47.3 RED missing module then GREEN 8/8 real disposable Git history tests, including removed credentials, binary blobs, tags, replacement refs and missing objects. Actual repository scan and new-head CI NOT RUN locally (GitHub DNS unavailable, pnpm absent). No remediation, history rewrite, credential verification or release.
