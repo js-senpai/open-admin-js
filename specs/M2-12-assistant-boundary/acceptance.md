@@ -11,3 +11,5 @@ Candidate implementation and separate source review complete; runtime acceptance
 Previous M2-11 exact head 5ef5eaa36528e5e0c89110fc19c881e20af6cdf4: CI 46244952539, agent checks 46244952584, baseline 46244952609 and diagnostics 46244952552 all concluded success. This is not evidence for M2-12.
 
 Remaining: final-head CI, actual auth/realm and live TLS/provider acceptance, distributed quotas, complete legacy source/public API reachability and data retention review. OS DNS lookup may outlive the application deadline, but no late connection is initiated.
+
+CI at febac7e: 12/13 CI jobs passed; workspace and coverage failed on the same stalled-response fixture. The request mock overwrote the preconfigured no-response end handler; 17/18 service tests passed. The repair makes stall an explicit transport mode and asserts the request starts, stays open until the deadline and is destroyed once. Production code unchanged. New-head execution pending.

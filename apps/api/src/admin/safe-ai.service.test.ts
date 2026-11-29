@@ -8,17 +8,17 @@ vi.mock("node:https", () => ({ request }));
 
 const answer = JSON.stringify({ choices: [{ message: { content: "Documentation answer" } }] });
 
-function transport(body = answer, status = 200, event = "end") {
+function transport(body = answer, status = 200, event = "end", stall = false) {
   const req = Object.assign(new EventEmitter(), {
     destroy: vi.fn(), end: vi.fn()
   });
   const res = Object.assign(new EventEmitter(), { statusCode: status, complete: event === "end", destroy: vi.fn(), resume: vi.fn() });
   request.mockImplementation((_options, callback) => {
-    req.end.mockImplementation(() => queueMicrotask(() => {
+    req.end.mockImplementation(() => { if (stall) return; queueMicrotask(() => {
       callback(res);
       res.emit("data", Buffer.from(body));
       res.emit(event);
-    }));
+    }); });
     return req;
   });
   return req;
@@ -107,11 +107,15 @@ describe("AI egress", () => {
   });
   it("destroys a request that never responds at the global deadline", async () => {
     vi.useFakeTimers();
-    const req = transport();
-    req.end.mockImplementation(() => {});
+    const req = transport(answer, 200, "end", true);
     const result = expect(new SafeAiService().chat("hello")).rejects.toThrow("AI provider unavailable");
-    await vi.advanceTimersByTimeAsync(25_001);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(req.end).toHaveBeenCalledOnce();
+    expect(req.destroy).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(24_999);
+    expect(req.destroy).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     await result;
-    expect(req.destroy).toHaveBeenCalled();
+    expect(req.destroy).toHaveBeenCalledOnce();
   });
 });
