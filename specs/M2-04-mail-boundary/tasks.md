@@ -1,5 +1,5 @@
 # Tasks
-- [ ] Regression tests
-- [ ] Template and SMTP hardening
-- [ ] Version and documentation
+- [x] Regression tests (authored)
+- [x] Template and SMTP hardening (implemented)
+- [x] Version and documentation
 - [ ] CI evidence
