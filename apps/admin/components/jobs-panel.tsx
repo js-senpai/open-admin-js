@@ -21,6 +21,7 @@ export function JobsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const requestId = useRef<string | null>(null);
+  const [retryPending, setRetryPending] = useState(false);
   const dispatching = useRef(false);
 
   const loadStats = useCallback(async () => {
@@ -45,8 +46,10 @@ export function JobsPanel() {
       requestId.current ??= crypto.randomUUID();
       await api(`/jobs/dispatch?requestId=${requestId.current}`, { method: "POST" });
       requestId.current = null;
+      setRetryPending(false);
       await loadStats();
     } catch (submitError) {
+      setRetryPending(requestId.current !== null);
       setError(submitError instanceof Error ? submitError.message : "Failed to enqueue job");
     } finally {
       dispatching.current = false;
@@ -61,10 +64,10 @@ export function JobsPanel() {
         <button
           type="button"
           onClick={enqueueDemoJob}
-          disabled={submitting}
+          disabled={submitting || stats?.availability === "disabled"}
           className="rounded-xl bg-[#0b8585] px-4 py-2 text-sm font-semibold text-white shadow transition hover:bg-[#0a7474] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {submitting ? "Dispatching..." : requestId.current ? "Retry sync job" : "Dispatch sync job"}
+          {submitting ? "Dispatching..." : retryPending ? "Retry sync job" : "Dispatch sync job"}
         </button>
       </div>
 

@@ -41,6 +41,21 @@ describe("QueueService", () => {
     expect(mock.add).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
   });
+  it("does not submit a job if readiness resolves after the deadline", async () => {
+    vi.useFakeTimers();
+    try {
+      const {service} = fixture();
+      let ready!: (value: unknown) => void;
+      mock.waitUntilReady.mockReturnValue(new Promise(resolve => { ready = resolve; }));
+      const pending = service.dispatch("u1",key);
+      const rejected = expect(pending).rejects.toMatchObject({response:{code:"QUEUE_UNAVAILABLE"}});
+      await vi.advanceTimersByTimeAsync(5000);
+      await rejected;
+      ready({});
+      await Promise.resolve();
+      expect(mock.add).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
   it("uses stable scoped IDs and does not fail after accepted enqueue if the log fails", async () => {
     const {service,create} = fixture();
     create.mockRejectedValue(new Error("database fixture"));
