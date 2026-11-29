@@ -16,7 +16,8 @@
     {
       "id": "AC-03",
       "tests": [
-        "scripts/ai/policy.test.mjs"
+        "scripts/ai/policy.test.mjs",
+        "scripts/ai/hooks.test.mjs"
       ]
     },
     {
