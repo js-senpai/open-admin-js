@@ -85,6 +85,23 @@
         "docs/payment-sdk-idempotency.md",
         "scripts/runtime-consumer.mjs"
       ]
+    },
+    {
+      "id": "AC-12",
+      "tests": [
+        "apps/api/src/outbox/business-outbox.test.ts",
+        "packages/prisma/schema/jobs.prisma",
+        "prisma/migrations/20261129160200_business_outbox/migration.sql",
+        "architecture/adr/0003-business-outbox.md"
+      ]
+    },
+    {
+      "id": "AC-13",
+      "tests": [
+        "apps/api/src/admin/resource-transactions.integration.test.ts",
+        ".github/workflows/ci.yml",
+        "specs/M2-17-transactional-outbox/acceptance.md"
+      ]
     }
   ]
 }

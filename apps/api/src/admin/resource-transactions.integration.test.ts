@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalStorage } from "@openadminjs/storage";
 import { cleanupScope } from "./storage-cleanup";
+import { appendBusinessIntent } from "../outbox/business-outbox";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { AdminResourceService } from "./admin-resource.service";
@@ -68,6 +69,31 @@ describe.skipIf(process.env.OPENADMIN_HOOK_DB_TEST !== "1")("resource lifecycle 
     expect(result).toMatchObject({title:"Fixture",slug});
     expect(await db.setting.count({where:{key:marker}})).toBe(1);
     expect(await db.auditLog.count({where:{userId:user.id,action:"create"}})).toBe(1);
+  });
+  it("commits or rolls back a business outbox reference with the resource and audit", async () => {
+    const topic = "fixture." + suffix.replace(/-/g, "");
+    const intent = { topic, key: suffix, reference: "post_reference" };
+    try {
+      registerResourceHooks("posts", { afterCreate: async ({ prisma }) => {
+        await appendBusinessIntent(prisma as Prisma.TransactionClient, intent);
+        throw Error("outbox rollback");
+      } });
+      await expect(service.create("posts", { title: "Fixture", slug }, user)).rejects.toThrow("outbox rollback");
+      expect(await db.outboxEvent.count({ where: { topic } })).toBe(0);
+      expect(await db.post.count({ where: { slug } })).toBe(0);
+      await assertNoSideEffects();
+      resetResourceHookRegistryForTests();
+      registerResourceHooks("posts", { afterCreate: async ({ prisma }) => {
+        const tx = prisma as Prisma.TransactionClient;
+        const id = await appendBusinessIntent(tx, intent);
+        expect(await appendBusinessIntent(tx, intent)).toBe(id);
+      } });
+      await service.create("posts", { title: "Fixture", slug }, user);
+      expect(await db.outboxEvent.findMany({ where: { topic } })).toMatchObject([{ topic, reference: intent.reference, status: "pending" }]);
+      expect(await db.auditLog.count({ where: { userId: user.id, action: "create" } })).toBe(1);
+    } finally {
+      await db.outboxEvent.deleteMany({ where: { topic } });
+    }
   });
   it("commits file deletion and cleanup intent together, then recovers after unlink failure",async()=>{
     const root=await mkdtemp(join(tmpdir(),"openadmin-cleanup-db-"));
