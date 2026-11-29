@@ -206,6 +206,17 @@ model JobLog {
   updatedAt DateTime @updatedAt
 }
 
+model OutboxEvent {
+  id        String   @id
+  topic     String
+  reference String
+  status    String   @default("pending")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt, id])
+}
+
 model Product {
   id          String   @id @default(cuid())
   name        String

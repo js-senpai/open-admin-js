@@ -35,6 +35,7 @@ Only after all required runtime versions are publicly available and their depend
 Canonical fragments live in packages/prisma/schema:
 - core: users, roles, permissions, sessions and account verification
 - audit, settings, media, content, tokens, notifications, jobs, commerce, ai
+- jobs includes the additive private [business outbox producer](business-outbox.md); no automatic relay is active.
 
 The composer resolves module dependencies, removes known optional inverse relations, checks duplicate declarations and adapts scalar lists for MySQL/SQLite while preserving native Json. The generated single schema remains at prisma/schema.prisma to preserve migration paths and compatibility with existing CLI commands. Existing PostgreSQL migration files and IDs are unchanged. The full standalone server references all built-in models and therefore uses the full schema; reduced profiles are for custom/embedded runtimes, not an automatic module-uninstallation mechanism.
 
