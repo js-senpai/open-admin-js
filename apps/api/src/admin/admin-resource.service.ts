@@ -9,6 +9,7 @@ import {
   shouldApplyListScope
 } from "@openadminjs/core";
 import { randomBytes, createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { PrismaService } from "../common/prisma.service";
 import { pluginRuntime } from "../plugins/plugin-runtime";
 import { getResource, resources } from "../resources/registry";
@@ -185,15 +186,31 @@ export class AdminResourceService {
     const validated = parseWritePayload(resource, "edit", safeData(resource, payload, "edit", user));
     const scope = shouldApplyListScope(resource, user.permissions) ? listScopeWhereClause(resource, user.id) : undefined;
 
+    const jsonFields = Object.keys(validated).filter(field => resource.fields[field]?.type === "json");
     const record = await this.prisma.$transaction(async (tx) => {
       const txDelegate = (tx as unknown as Record<string, PrismaDelegate>)[resource.model];
       if (!txDelegate) throw new NotFoundException({ message: "Prisma model not found", code: "MODEL_NOT_FOUND" });
-      const updated = await txDelegate.update({ where: { id, ...(scope ?? {}), ...(systemScope(resource) ?? {}) }, data: validated });
+      const where = { id, ...(scope ?? {}), ...(systemScope(resource) ?? {}) };
+      let auditBefore = before;
+      if (jsonFields.length) {
+        // Re-read within the serializable write transaction so concurrent edits
+        // cannot silently replace values hidden by the generic read projection.
+        const current = await txDelegate.findUnique({ where });
+        if (!current || isOutOfListScope(resource, user, current)) throw new NotFoundException("Record not found");
+        const visible = sanitizeRecord(resource, current, user) as Record<string, unknown>;
+        for (const field of jsonFields) {
+          if (!Object.hasOwn(visible, field) || !isDeepStrictEqual(visible[field], (current as Record<string, unknown>)[field])) {
+            throw new ForbiddenException({ message: "JSON contains hidden values; use an authorized dedicated editor", code: "JSON_REDACTED_WRITE_DENIED" });
+          }
+        }
+        auditBefore = current;
+      }
+      const updated = await txDelegate.update({ where, data: validated });
       await tx.auditLog.create({
-        data: { userId: user.id, resource: name, resourceId: id, action: "update", before: auditSnapshot(resource, before) as object, after: auditSnapshot(resource, updated) as object }
+        data: { userId: user.id, resource: name, resourceId: id, action: "update", before: auditSnapshot(resource, auditBefore) as object, after: auditSnapshot(resource, updated) as object }
       });
       return updated;
-    });
+    }, jsonFields.length ? { isolationLevel: "Serializable" } : undefined);
 
     await runAfterUpdate(name, resource, hookUser, this.prisma, id, payload, before, record);
     return sanitizeRecord(resource, record, user);

@@ -208,7 +208,7 @@ export function ResourceForm({ resource, mode, recordId, initialData }: Props) {
         return;
       }
       const payload = Object.fromEntries(
-        Object.entries(values).map(([name, value]) => [
+        Object.entries(values).filter(([name, value]) => mode !== "edit" || fieldMap[name]?.type !== "json" || value !== normalizeValue(initialData?.[name], "json")).map(([name, value]) => [
           name,
           parseValue(value, fieldMap[name]?.type ?? "text")
         ])

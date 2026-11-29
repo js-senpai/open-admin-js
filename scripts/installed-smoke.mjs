@@ -63,6 +63,10 @@ try {
       assert.deepEqual(list.data.data[0].value,{name:"ok",nested:[{count:1}]});
       const detail=await request("/admin/resources/settings/"+ordinary.id,"GET",undefined,accessToken);
       assert(detail.ok);assert.deepEqual(detail.data.value,{name:"ok",nested:[{count:1}]});
+      const denied=await request("/admin/resources/settings/"+ordinary.id,"PATCH",{value:{name:"ok",nested:[{count:1}]}},accessToken);
+      assert.equal(denied.status,403);assert.equal(denied.data.code,"JSON_REDACTED_WRITE_DENIED");
+      assert((await request("/admin/resources/settings/"+ordinary.id,"PATCH",{group:"changed"},accessToken)).ok);
+      assert.equal((await db.setting.findUniqueOrThrow({where:{id:ordinary.id}})).value.apiKey,"fixture");
       for(const row of reserved){
         assert.equal((await request("/admin/resources/settings/"+row.id,"GET",undefined,accessToken)).status,404);
         assert.equal((await request("/admin/resources/settings/"+row.id,"PATCH",{value:"changed"},accessToken)).status,404);

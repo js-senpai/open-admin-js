@@ -4,7 +4,9 @@
     {
       "id": "AC-01",
       "tests": [
-        "packages/nest/src/runtime.test.ts"
+        "packages/nest/src/runtime.test.ts",
+        "apps/api/src/admin/admin-resource.service.test.ts",
+        "apps/admin/components/resource-form.tsx"
       ]
     },
     {

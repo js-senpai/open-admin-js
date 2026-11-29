@@ -134,3 +134,22 @@ describe("AdminResourceService", () => {
     expect(result).toEqual({ ok: true });
   });
 });
+
+describe("redacted JSON update safety",()=>{
+  it("rejects replacement of hidden JSON and does not write or audit it",async()=>{
+    const current={id:"s1",key:"public.example",group:"test",type:"json",value:{name:"visible",apiKey:"fixture"}};
+    const update=vi.fn();
+    const prisma=prismaMock({setting:{findUnique:vi.fn().mockResolvedValue(current),update}});
+    const service=new AdminResourceService(prisma);
+    await expect(service.update("settings","s1",{value:{name:"visible"}},{id:"u1",permissions:["settings.read","settings.update"]})).rejects.toMatchObject({response:{code:"JSON_REDACTED_WRITE_DENIED"}});
+    expect(update).not.toHaveBeenCalled();
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
+  });
+  it("allows a non-JSON patch without replacing hidden values",async()=>{
+    const current={id:"s1",key:"public.example",group:"test",type:"json",value:{name:"visible",apiKey:"fixture"}};
+    const update=vi.fn().mockResolvedValue({...current,group:"new"});
+    const service=new AdminResourceService(prismaMock({setting:{findUnique:vi.fn().mockResolvedValue(current),update}}));
+    await service.update("settings","s1",{group:"new"},{id:"u1",permissions:["settings.read","settings.update"]});
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({data:{group:"new"}}));
+  });
+});
