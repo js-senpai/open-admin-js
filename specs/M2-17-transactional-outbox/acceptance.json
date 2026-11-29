@@ -68,6 +68,22 @@
         "docs/mail-delivery.md",
         ".github/workflows/ci.yml"
       ]
+    },
+    {
+      "id": "AC-10",
+      "tests": [
+        "packages/payments/src/idempotency.test.ts",
+        "packages/payments/src/provider-security.test.ts",
+        "docs/payment-sdk-idempotency.md"
+      ]
+    },
+    {
+      "id": "AC-11",
+      "tests": [
+        "packages/payments/src/idempotency.test.ts",
+        "packages/payments/src/runtime.test.ts",
+        "docs/payment-sdk-idempotency.md"
+      ]
     }
   ]
 }
