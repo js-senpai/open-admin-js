@@ -137,3 +137,15 @@ describe("api client", () => {
     expect(assign).toHaveBeenCalledWith("/login");
   });
 });
+
+describe("logout does not rotate credentials", () => {
+  afterEach(()=>{vi.unstubAllGlobals();vi.resetModules();});
+  it("never starts refresh after a logout failure",async()=>{
+    const f=vi.fn().mockResolvedValue(new Response(JSON.stringify({message:"Logout failed"}),{status:401}));
+    vi.stubGlobal("fetch",f);
+    vi.stubGlobal("window",{location:{pathname:"/dashboard",assign:vi.fn()}});
+    const {api}=await import("./api");
+    await expect(api("/auth/logout",{method:"POST"})).rejects.toMatchObject({status:401});
+    expect(f.mock.calls.map(c=>c[0])).toEqual(["/api/auth/logout"]);
+  });
+});

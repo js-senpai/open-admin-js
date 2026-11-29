@@ -66,3 +66,39 @@ describe("auth proxy boundaries",()=>{
     expect(fetchMock.mock.calls.every(([,init])=>init.signal instanceof AbortSignal)).toBe(true);
   });
 });
+
+describe("session revocation and production cookie attributes",()=>{
+  it("uses refresh credential without rotating when access is expired",async()=>{
+    fetchMock.mockResolvedValueOnce(response({},401)).mockResolvedValueOnce(response({ok:true}));
+    const r=await logout(req("/api/auth/logout"));
+    expect(r.status).toBe(200);
+    expect(fetchMock.mock.calls.map(c=>String(c[0]).split("/auth/").at(-1))).toEqual(["logout","logout/refresh"]);
+    expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toEqual({refreshToken:"fixture-rt",realm:"admin"});
+    expect(r.cookies.get("oajs_at")?.maxAge).toBe(0);
+    expect(r.cookies.get("oajs_rt")?.maxAge).toBe(0);
+  });
+  it("revokes using refresh alone; preserves cookies on unavailable API",async()=>{
+    fetchMock.mockResolvedValueOnce(response({},503));
+    const r=await logout(req("/api/auth/logout",undefined,"oajs_rt=fixture-rt"));
+    expect(r.status).toBe(502);expect(r.headers.get("set-cookie")).toBeNull();
+    expect(String(fetchMock.mock.calls[0]![0])).toMatch(/\/auth\/logout\/refresh$/);
+  });
+  it("clears an absent session without contacting API and rejects foreign origins",async()=>{
+    const r=await logout(req("/api/auth/logout",undefined,""));
+    expect(r.status).toBe(200);expect(r.cookies.get("oajs_rt")?.maxAge).toBe(0);
+    const foreign=new NextRequest(origin+"/api/auth/logout",{method:"POST",headers:{origin:"https://foreign.example.test",cookie:"oajs_rt=fixture-rt"}});
+    expect((await logout(foreign)).status).toBe(403);expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("sets host-only secure cookies in production on login, refresh and OIDC callback",async()=>{
+    vi.stubEnv("NODE_ENV","production");
+    const data={accessToken:"fixture-at",refreshToken:"fixture-rt"};
+    fetchMock.mockResolvedValueOnce(response(data)).mockResolvedValueOnce(response(data)).mockResolvedValueOnce(response(data)).mockResolvedValueOnce(response({ok:true}));
+    const replies=[await login(req("/api/auth/login",{email:"fixture@example.test",password:"fixture"})),await refresh(req("/api/auth/refresh")),await callback(get("/api/auth/oidc/callback?code=fixture&state=fixture")),await logout(req("/api/auth/logout"))];
+    for(const r of replies)for(const name of ["oajs_at","oajs_rt"]){
+      expect(r.cookies.get(name)).toMatchObject({secure:true,httpOnly:true,sameSite:"lax",path:"/"});
+      expect(r.cookies.get(name)?.domain).toBeUndefined();
+    }
+    expect(replies[2]!.cookies.get("oajs_oidc")).toMatchObject({secure:true,httpOnly:true,path:"/api/auth/oidc",maxAge:0});
+    expect(replies[3]!.cookies.get("oajs_rt")?.maxAge).toBe(0);
+  });
+});

@@ -101,7 +101,7 @@ async function requestWithAuthRetry(url: string, options: RequestInit): Promise<
   const makeRequest = () => fetch(url, { ...options, headers, credentials: "same-origin", ...(body !== undefined ? { body } : {}) });
   const generation = authGeneration;
   const res = await makeRequest();
-  if (res.status === 401 && typeof window !== "undefined") {
+  if (res.status === 401 && typeof window !== "undefined" && url !== "/api/auth/logout") {
     const outcome = authGeneration !== generation ? "ready" : await tryRefreshToken();
     if (outcome === "unavailable") {
       return new Response(JSON.stringify({ message: "Session refresh temporarily unavailable. Please retry." }), { status: 503, headers: { "content-type": "application/json" } });

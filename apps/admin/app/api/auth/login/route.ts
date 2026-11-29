@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { TOKEN_COOKIE_AT, TOKEN_COOKIE_RT } from "../../../../lib/tokens";
 import { isSameOrigin } from "../../../../lib/server-api";
 import { authJson, authFailure, authStatus, authUpstream, readLogin, safeToken } from "../../../../lib/auth-proxy";
-const COOKIE_OPTS={path:"/",maxAge:604800,sameSite:"lax" as const,secure:process.env.NODE_ENV==="production",httpOnly:true};
+import { sessionCookieOptions } from "../../../../lib/session-cookies";
 export async function POST(req:NextRequest){
   if(!isSameOrigin(req))return authJson({message:"Invalid origin"},403);
   try{
@@ -12,8 +12,8 @@ export async function POST(req:NextRequest){
     const {accessToken,refreshToken}=upstream.data;
     if(!safeToken(accessToken)||!safeToken(refreshToken))return authJson({message:"Invalid authentication response"},502);
     const res=authJson({ok:true});
-    res.cookies.set(TOKEN_COOKIE_AT,accessToken,{...COOKIE_OPTS,maxAge:900});
-    res.cookies.set(TOKEN_COOKIE_RT,refreshToken,COOKIE_OPTS);
+    res.cookies.set(TOKEN_COOKIE_AT,accessToken,sessionCookieOptions(900));
+    res.cookies.set(TOKEN_COOKIE_RT,refreshToken,sessionCookieOptions(604800));
     return res;
   }catch(error){return authFailure(error);}
 }

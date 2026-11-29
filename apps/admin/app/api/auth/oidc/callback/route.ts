@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
 import { adminOrigin,authRedirect,authUpstream,safeToken } from "../../../../../lib/auth-proxy";
 import { TOKEN_COOKIE_AT,TOKEN_COOKIE_RT } from "../../../../../lib/tokens";
+import { sessionCookieOptions } from "../../../../../lib/session-cookies";
 export async function GET(req:NextRequest){
   const origin=adminOrigin(req);
-  const cookieOpts={httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax" as const,path:"/"};
   const transaction=req.cookies.get("oajs_oidc")?.value,q=req.nextUrl.searchParams;
   const code=q.get("code"),state=q.get("state"),iss=q.get("iss")??undefined;
   let data:Record<string,unknown>={};
@@ -15,7 +15,7 @@ export async function GET(req:NextRequest){
   }
   const {accessToken,refreshToken}=data,ok=safeToken(accessToken)&&safeToken(refreshToken);
   const res=authRedirect(new URL(ok?"/dashboard":"/login?sso_error=1",origin));
-  res.cookies.set("oajs_oidc","",{...cookieOpts,path:"/api/auth/oidc",maxAge:0});
-  if(safeToken(accessToken)&&safeToken(refreshToken)){res.cookies.set(TOKEN_COOKIE_AT,accessToken,{...cookieOpts,maxAge:900});res.cookies.set(TOKEN_COOKIE_RT,refreshToken,{...cookieOpts,maxAge:604800});}
+  res.cookies.set("oajs_oidc","",sessionCookieOptions(0,"/api/auth/oidc"));
+  if(safeToken(accessToken)&&safeToken(refreshToken)){res.cookies.set(TOKEN_COOKIE_AT,accessToken,sessionCookieOptions(900));res.cookies.set(TOKEN_COOKIE_RT,refreshToken,sessionCookieOptions(604800));}
   return res;
 }

@@ -14,11 +14,12 @@ import { AuthService } from "./auth.service";
 const bcryptCompareMock = bcrypt.compare as unknown as ReturnType<typeof vi.fn>;
 
 function createPrismaMock() {
-  return {
+  const mock = {
     user: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
-      update: vi.fn()
+      update: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 })
     },
     session: { create: vi.fn().mockResolvedValue({ id: "s1" }) },
     sessionToken: { findUnique: vi.fn() },
@@ -26,6 +27,7 @@ function createPrismaMock() {
       create: vi.fn()
     }
   };
+  return { ...mock, $transaction: vi.fn(async (fn: (tx: typeof mock) => Promise<unknown>) => fn(mock)) };
 }
 
 describe("AuthService", () => {
@@ -90,5 +92,18 @@ describe("AuthService", () => {
     await expect(service.refresh("a".repeat(64), "admin")).rejects.toBeInstanceOf(UnauthorizedException);
     expect(prisma.sessionToken.findUnique).toHaveBeenCalledOnce();
     expect(prisma.user.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("session issuance credential snapshot", () => {
+  it("does not create or sign a session if the credential snapshot is stale", async () => {
+    const prisma = createPrismaMock();
+    prisma.user.updateMany.mockResolvedValue({ count: 0 });
+    const jwt = { signAsync: vi.fn() };
+    const service = new AuthService(prisma as never, jwt as never, { get: vi.fn() } as never);
+    await expect(service.issueSession("u1", "admin", { passwordHash: "old-fixture" })).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(prisma.user.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({id:"u1",status:"active",passwordHash:"old-fixture"}) }));
+    expect(prisma.session.create).not.toHaveBeenCalled();
+    expect(jwt.signAsync).not.toHaveBeenCalled();
   });
 });

@@ -106,6 +106,10 @@ jobs:
         env:
           OPENADMIN_HOOK_DB_TEST: "1"
         run: pnpm --filter @openadminjs/api exec vitest run src/admin/resource-transactions.integration.test.ts
+      - name: Verify concurrent session lifecycle against disposable PostgreSQL
+        env:
+          OPENADMIN_SESSION_DB_TEST: "1"
+        run: pnpm --filter @openadminjs/api exec vitest run src/auth/session-security.integration.test.ts
       - name: Verify queue deduplication against disposable Redis and PostgreSQL
         env:
           OPENADMIN_QUEUE_DB_TEST: "1"

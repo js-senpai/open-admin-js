@@ -44,7 +44,7 @@ export async function readLogin(req:NextRequest){
   if(typeof data.email!=="string"||!data.email.trim()||data.email.length>320||typeof data.password!=="string"||!data.password||data.password.length>4096)throw new AuthProxyFailure(400);
   return {email:data.email,password:data.password,realm:"admin"};
 }
-type AuthEndpoint="/auth/login"|"/auth/logout"|"/auth/refresh"|"/auth/sso/oidc/start"|"/auth/sso/oidc/exchange"|"/auth/sso/oidc/status";
+type AuthEndpoint="/auth/login"|"/auth/logout"|"/auth/logout/refresh"|"/auth/refresh"|"/auth/sso/oidc/start"|"/auth/sso/oidc/exchange"|"/auth/sso/oidc/status";
 export async function authUpstream(path:AuthEndpoint,init:RequestInit={},requestSignal?:AbortSignal,parse=true){
   const deadline=AbortSignal.timeout(30000);
   const signal=requestSignal?AbortSignal.any([requestSignal,deadline]):deadline;
