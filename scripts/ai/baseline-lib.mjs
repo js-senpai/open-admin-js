@@ -1,9 +1,9 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 export const runtimeNames = ["resource","core","auth","permissions","plugin-sdk","storage","queue","notifications","mail","payments","nest","admin-client","prisma"];
 export function readProjects(root) {
-  return ["apps","packages","examples"].flatMap(group => readdirSync(join(root,group),{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>{
+  return ["apps","packages","examples"].flatMap(group => readdirSync(join(root,group),{withFileTypes:true}).filter(d=>d.isDirectory()&&existsSync(join(root,group,d.name,"package.json"))).map(d=>{
     const path=group+"/"+d.name;
     return {path,manifest:JSON.parse(readFileSync(join(root,path,"package.json"),"utf8"))};
   })).sort((a,b)=>a.path.localeCompare(b.path));

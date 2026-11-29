@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classifyRegistry, graphOrder, coverageKind, summarizeCoverage } from "./baseline-lib.mjs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { classifyRegistry, graphOrder, coverageKind, summarizeCoverage, readProjects } from "./baseline-lib.mjs";
 
 test("registry distinguishes unavailable, missing, unverified and integrity mismatch", () => {
   assert.equal(classifyRegistry(null, "1.0.0", "sha512-x").status, "unavailable");
@@ -27,4 +30,14 @@ test("coverage summary rejects absent, malformed and empty metrics", () => {
   assert.equal(summarizeCoverage(null),null);
   assert.equal(summarizeCoverage({total:{...total,lines:{total:0,covered:0,pct:100}}}),null);
   assert.equal(summarizeCoverage({total:{...total,lines:{total:10,covered:11,pct:110}}}),null);
+});
+
+test("workspace discovery ignores directories without manifests", t => {
+  const root=mkdtempSync(join(tmpdir(),"oa-baseline-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  for(const path of ["apps","packages/legacy","packages/live","examples"])mkdirSync(join(root,path),{recursive:true});
+  writeFileSync(join(root,"packages/live/package.json"),JSON.stringify({name:"live"}));
+  assert.deepEqual(readProjects(root).map(p=>p.path),["packages/live"]);
+  writeFileSync(join(root,"packages/legacy/package.json"),"{");
+  assert.throws(()=>readProjects(root),SyntaxError);
 });

@@ -26,7 +26,6 @@ jobs:
         with:
           node-version: 22
       - run: node --test scripts/ai/baseline.test.mjs
-      - run: node scripts/ai/package-graph.mjs baseline-artifacts
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
@@ -42,6 +41,8 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 45856669005
       - run: node scripts/ai/registry-baseline.mjs baseline-artifacts reference-cli reference-runtime
+      - if: ${{ !cancelled() }}
+        run: node scripts/ai/package-graph.mjs baseline-artifacts
       - uses: actions/upload-artifact@v4
         if: always()
         with:
