@@ -4,6 +4,7 @@ import { JwtService } from "@nestjs/jwt";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AuthService } from "./auth.service";
+import { deliverMailOnce, mailDeliveryId } from "../mail/mail-delivery";
 
 describe.skipIf(process.env.OPENADMIN_SESSION_DB_TEST !== "1")("session lifecycle on disposable PostgreSQL", () => {
   let db: PrismaClient, service: AuthService, jwt: JwtService, roleId: string;
@@ -98,5 +99,25 @@ describe.skipIf(process.env.OPENADMIN_SESSION_DB_TEST !== "1")("session lifecycl
     expect(await db.passwordResetToken.count({where:{userId:user.id}})).toBe(2);
     expect(sendPasswordReset).toHaveBeenCalledTimes(2);
     expect(sendPasswordReset.mock.calls[1]?.[2]).not.toBe(raw);
+  },30000);
+  it("enforces one durable mail claim across concurrent Prisma clients",async()=>{
+    const key=randomUUID(),kind="order-confirmation",id=mailDeliveryId(kind,key);
+    const other=new PrismaClient();
+    const send=vi.fn().mockResolvedValue({messageId:"fixture-only",accepted:["fixture@example.test"]});
+    try {
+      const results=await Promise.allSettled([
+        deliverMailOnce(db,kind,key,false,send),
+        deliverMailOnce(other,kind,key,false,send)
+      ]);
+      expect(results.filter(result=>result.status==="fulfilled")).toHaveLength(1);
+      expect(send).toHaveBeenCalledTimes(1);
+      const row=await db.jobLog.findUniqueOrThrow({where:{id}});
+      expect(row).toMatchObject({name:"mail.order-confirmation",status:"mail.accepted",payload:null,error:null});
+      await expect(deliverMailOnce(other,kind,key,false,send)).rejects.toThrow("Mail operation already claimed");
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      try {await db.jobLog.deleteMany({where:{id}});}
+      finally {await other.$disconnect();}
+    }
   },30000);
 });

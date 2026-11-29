@@ -56,7 +56,8 @@
       "tests": [
         "apps/api/src/mail/mail-delivery.test.ts",
         "apps/api/src/mail/mail.service.test.ts",
-        "docs/mail-delivery.md"
+        "docs/mail-delivery.md",
+        "apps/api/src/auth/session-security.integration.test.ts"
       ]
     },
     {

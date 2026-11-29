@@ -40,6 +40,14 @@ describe("durable mail claims",()=>{
     await expect(run()).rejects.toThrow("Mail submission unavailable");
     expect(send).not.toHaveBeenCalled();
   });
+  it("does not send after an ambiguous claim that actually committed",async()=>{
+    const {run,send,create,rows}=fixture();
+    create.mockImplementationOnce(async({data})=>{rows.set(data.id,{...data});throw Error("fixture response lost");});
+    await expect(run()).rejects.toThrow("Mail submission unavailable");
+    await expect(run()).rejects.toThrow("Mail operation already claimed");
+    expect(send).not.toHaveBeenCalled();
+    expect([...rows.values()][0]?.status).toBe("mail.sending");
+  });
   it("does not retry ambiguous SMTP failure",async()=>{
     const {run,send,rows}=fixture();
     send.mockRejectedValueOnce(new Error("private SMTP response"));
