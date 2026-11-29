@@ -31,6 +31,24 @@ import "@openadminjs/plugin-sdk";
 import "@openadminjs/queue";
 import "@openadminjs/notifications";
 import "@openadminjs/mail";
-import "@openadminjs/payments";
+import {MockPaymentProvider} from "@openadminjs/payments";
+const previousNodeEnv=process.env.NODE_ENV;
+try {
+ process.env.NODE_ENV="test";
+ const payments=new MockPaymentProvider();
+ const checkout={orderId:"consumer-fixture",lineItems:[{name:"Fixture",unitAmount:500,quantity:1}],currency:"USD",successUrl:"https://example.test/success",cancelUrl:"https://example.test/cancel",idempotencyKey:"consumer-checkout-fixture"};
+ const first=await payments.createCheckout(checkout);
+ assert.deepEqual(await payments.createCheckout(checkout),first);
+ await assert.rejects(payments.createCheckout({...checkout,lineItems:[{name:"Fixture",unitAmount:501,quantity:1}]}),/Idempotency key conflict/);
+ const refund={providerTransactionId:"pi_fixture",amount:200,idempotencyKey:checkout.idempotencyKey};
+ const result=await payments.refund(refund);
+ assert.deepEqual(await payments.refund(refund),result);
+ await assert.rejects(payments.refund({...refund,amount:300}),/Idempotency key conflict/);
+ process.env.NODE_ENV="production";
+ await assert.rejects(payments.refund(refund),/mock.*production/i);
+} finally {
+ if(previousNodeEnv===undefined)delete process.env.NODE_ENV;
+ else process.env.NODE_ENV=previousNodeEnv;
+}
 console.log("Independent npm runtime consumer passed");
 

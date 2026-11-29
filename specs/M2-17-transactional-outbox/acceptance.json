@@ -82,7 +82,8 @@
       "tests": [
         "packages/payments/src/idempotency.test.ts",
         "packages/payments/src/runtime.test.ts",
-        "docs/payment-sdk-idempotency.md"
+        "docs/payment-sdk-idempotency.md",
+        "scripts/runtime-consumer.mjs"
       ]
     }
   ]

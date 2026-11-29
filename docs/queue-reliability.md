@@ -29,3 +29,5 @@ Test-only checkout reconciliation (AC-05): both retrieved and newly created Stri
 AC-06/07 implements volume-scoped durable local metadata deletion; see [storage security](storage-security.md#durable-metadata-deletion-m2-17). Upload reservations, durable mail, generic plugin handlers and general business outbox remain open.
 
 AC-08/09 adds one-shot durable claims to built-in API mail methods and serializes repeated password-reset requests; see [mail delivery](mail-delivery.md). It deliberately does not replay SMTP or secret-bearing payloads. General outbox, SDK idempotency, retention and provider acceptance remain open.
+
+AC-10/11 introduces optional caller-owned SDK idempotency keys for checkout and refunds; see [Payments SDK idempotency](payment-sdk-idempotency.md). Existing API keys remain unchanged. Generic transactional insertion, handler fencing, retention and live provider reconciliation remain open.
