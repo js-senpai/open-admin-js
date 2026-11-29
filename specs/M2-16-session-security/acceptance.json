@@ -1,0 +1,44 @@
+{
+  "id": "M2-16",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/api/src/auth/auth.service.test.ts",
+        "apps/api/src/auth/session-security.integration.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/api/src/auth/auth.service.test.ts",
+        "apps/api/src/auth/session-security.integration.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/api/src/auth/session-security.integration.test.ts",
+        "apps/admin/lib/auth-proxy.test.ts",
+        "apps/admin/lib/api.test.ts"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "apps/admin/lib/session-cookies.test.ts",
+        "apps/admin/lib/auth-proxy.test.ts",
+        "apps/admin/app/api/auth/refresh/route.test.ts"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "apps/api/src/auth/session-security.integration.test.ts",
+        ".github/workflows/ci.yml",
+        "docs/session-security.md",
+        "specs/M2-16-session-security/acceptance.md"
+      ]
+    }
+  ]
+}
