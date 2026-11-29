@@ -1,0 +1,8 @@
+# M2-02 — Fail-closed Nest response policy and reserved settings
+
+AC-01: Generic resource responses never return expanded relation objects or other undeclared nested objects. Preserve scalar IDs, scalar multiselect arrays, Date and decimal serialization. Declared JSON values are recursively redacted by existing sensitive-name rules; reject unsupported/cyclic/deep values conservatively. No claim of arbitrary nested RBAC; relation expansion needs a separate authorized endpoint.
+AC-02: All ASCII case variants of ai. settings prefix are excluded at DB query level before pagination/counts, as well as record/write checks; verify REST and GraphQL on PostgreSQL, MySQL and SQLite.
+AC-03: Regression tests cover nested sensitive keys, scalar compatibility, reserved prefixes and real installed scaffold. No database schema change.
+AC-04: Bump changed Nest runtime to 0.2.0-rc.2 and CLI to 0.3.0-rc.2 (bundled template changes), keep historical RC1 registry recovery fixed to original archive versions and source run. No publication or promotion.
+
+Compatibility: JSON field-name redaction is intentionally conservative, including names that match existing sensitive patterns. Do not use generic resource responses to reconstruct hidden JSON or overwrite hidden data: review custom editors and use purpose-built write endpoints. No change to arbitrary nested write semantics in this slice. Scalar relation identifiers are not expanded records; target-resource authorization of explicit relation lookup remains separate. Date/Decimal output must serialize as before; unknown objects must not leak. No general security guarantee for secrets under innocuous JSON keys or trusted custom plugins.

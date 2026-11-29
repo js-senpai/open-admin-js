@@ -1,0 +1,32 @@
+{
+  "id": "M2-02",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "packages/nest/src/runtime.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "scripts/installed-smoke.mjs",
+        "packages/nest/src/runtime.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        ".github/workflows/ci.yml"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "scripts/ai/recovery.test.mjs",
+        "scripts/ai/registry-baseline.mjs",
+        "docs/release-status.md"
+      ]
+    }
+  ]
+}

@@ -35,7 +35,7 @@ describe("resource policy",()=>{
   });
   it("protects reserved AI settings regardless of case on record/write paths",()=>{
     const settings:ResourceConfig={...resource,name:"settings",fields:{key:{type:"text"},value:{type:"text"}}};
-    expect(systemScope(settings)).toEqual({NOT:{key:{startsWith:"ai."}}});
+    expect(systemScope(settings)).toEqual({NOT:{OR:["ai.","aI.","Ai.","AI."].map(prefix=>({key:{startsWith:prefix}}))}});
     expect(isOutOfListScope(settings,admin,{key:"AI.secret"})).toBe(true);
     expect(sanitizeRecord(settings,{key:"AI.secret",value:"x"},admin)).toEqual({});
     expect(()=>safeData(settings,{key:"AI.secret"},"create",admin)).toThrow(ForbiddenException);
@@ -76,5 +76,27 @@ describe("HTTP exception mapping",()=>{
     expect(response({code:"P2025"}).status).toHaveBeenCalledWith(404);
     expect(response(new HttpException("private detail",500)).json).toHaveBeenCalledWith({statusCode:500,code:"INTERNAL_ERROR",message:"Internal request failure",requestId:"req-1"});
     expect(response(new Error("secret"),true).json).not.toHaveBeenCalled();
+  });
+});
+
+describe("nested response hardening",()=>{
+  const nested:ResourceConfig={...resource,fields:{...resource.fields,relationId:{type:"relation",resource:"users"},tags:{type:"multiselect"},price:{type:"decimal"},createdAt:{type:"datetime"},summary:{type:"computed"}}};
+  it("does not return expanded relation or computed objects even for wildcard permissions",()=>{
+    const row={id:"1",relationId:{id:"u2",email:"private@example.test",passwordHash:"fixture"},summary:{private:"value"}};
+    expect(sanitizeRecord(nested,row,admin)).toEqual({id:"1"});
+  });
+  it("recursively redacts declared JSON while preserving ordinary scalars, dates and decimal serialization",()=>{
+    const date=new Date("2025-01-01T00:00:00Z");
+    class DecimalFixture { toJSON(){return "12.3400";} }
+    const record={id:"1",relationId:"u2",tags:["a","b"],price:new DecimalFixture(),createdAt:date,payload:{count:0,enabled:false,nested:[{apiKey:"fixture",name:"ok",secret:"fixture"},null],empty:{}}};
+    expect(sanitizeRecord(nested,record,user)).toEqual({id:"1",relationId:"u2",tags:["a","b"],price:"12.3400",createdAt:date,payload:{count:0,enabled:false,nested:[{name:"ok"},null],empty:{}}});
+  });
+  it("drops unsafe scalar objects and mixed multiselect arrays; bounds cyclic JSON",()=>{
+    const cyclic:Record<string,unknown>={name:"ok"};cyclic.loop=cyclic;
+    expect(sanitizeRecord(nested,{name:{email:"private"},tags:["a",{private:"value"}],payload:cyclic},user)).toEqual({payload:{name:"ok",loop:null}});
+  });
+  it("does not treat prototype properties as readable keys",()=>{
+    const payload=JSON.parse('{"__proto__":{"polluted":true},"constructor":{"name":"bad"},"ok":1}');
+    expect(sanitizeRecord(nested,{payload},user)).toEqual({payload:{ok:1}});
   });
 });

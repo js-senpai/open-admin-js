@@ -51,6 +51,28 @@ try {
   const viewerPassword=randomBytes(24).toString("base64url");
   try {
     assert.equal(await db.user.count({where:{email:{in:["viewer@example.com","shopper@example.com"]}}}),0,"Legacy demo accounts must not exist on fresh install");
+    const suffix="policy-"+randomBytes(8).toString("hex");
+    const reserved=[];
+    let ordinary;
+    try {
+      for(const [index,prefix] of ["ai.","aI.","Ai.","AI."].entries())reserved.push(await db.setting.create({data:{key:prefix+suffix+"-"+index,group:"test",type:"json",value:{fixture:true}}}));
+      ordinary=await db.setting.create({data:{key:"public."+suffix,group:"test",type:"json",value:{name:"ok",apiKey:"fixture",nested:[{passwordHash:"fixture",count:1}]}}});
+      const list=await request("/admin/resources/settings?search="+suffix+"&limit=1","GET",undefined,accessToken);
+      assert(list.ok && list.data.meta.total===1 && list.data.data.length===1,"Reserved settings leaked into count or page");
+      assert.equal(list.data.data[0].id,ordinary.id);
+      assert.deepEqual(list.data.data[0].value,{name:"ok",nested:[{count:1}]});
+      const detail=await request("/admin/resources/settings/"+ordinary.id,"GET",undefined,accessToken);
+      assert(detail.ok);assert.deepEqual(detail.data.value,{name:"ok",nested:[{count:1}]});
+      for(const row of reserved){
+        assert.equal((await request("/admin/resources/settings/"+row.id,"GET",undefined,accessToken)).status,404);
+        assert.equal((await request("/admin/resources/settings/"+row.id,"PATCH",{value:"changed"},accessToken)).status,404);
+      }
+      const gql=await request("/graphql","POST",{query:"query($search: String){adminResourceList(name: \"settings\", search: $search, limit: 1)}",variables:{search:suffix}},accessToken);
+      assert(!gql.data?.errors && gql.data?.data?.adminResourceList?.meta?.total===1,"GraphQL settings scope failed");
+      assert.deepEqual(gql.data.data.adminResourceList.data[0].value,{name:"ok",nested:[{count:1}]});
+    } finally {
+      await db.setting.deleteMany({where:{id:{in:[...reserved.map(row=>row.id),...(ordinary?[ordinary.id]:[])]}}});
+    }
     const role=await db.role.findUniqueOrThrow({where:{name_realm:{name:"viewer",realm:"admin"}}});
     await db.user.create({data:{email:viewerEmail,passwordHash:await appRequire("bcryptjs").hash(viewerPassword,12),roles:{create:{roleId:role.id}}}});
   } finally {await db.$disconnect();}
