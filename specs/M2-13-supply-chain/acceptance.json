@@ -113,6 +113,16 @@
         ".github/workflows/bootstrap-runtime.yml",
         "specs/M2-13-supply-chain/acceptance.md"
       ]
+    },
+    {
+      "id": "AC-14",
+      "tests": [
+        "scripts/ai/consumer-audit.test.mjs",
+        "scripts/test-runtime.mjs",
+        "scripts/ai/cli-artifact-sbom.mjs",
+        ".github/workflows/ci.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
     }
   ]
 }
