@@ -1,0 +1,7 @@
+# M2-10 — Private upload and bounded storage boundary
+
+AC-01: Validate nonempty canonical base64 with decoded size at most 10 MiB, safe filenames (260 UTF-16 code units, no separators/control characters/invalid Unicode), allowed extension/MIME pairs, and basic content signatures before invoking media hooks and after each transform. Valid UTF-8 text without NUL is accepted; signature checks are not full content inspection.
+AC-02: Honor valid transform filename/MIME/content changes together; pass current exact size to hooks. Reject malformed transform output before storage. The bundled image demo must not claim a conversion it does not perform.
+AC-03: Persist file plus transactional metadata; remove newly written bytes if metadata fails. A rejected post-commit afterStore hook is logged without sensitive contents and does not report upload failure or trigger automatic retry. Do not promise durable delivery.
+AC-04: Bound local reads to the initially validated size plus one byte, reject changed length and nonregular/multiply-linked files. Keep opaque keys and existing root trust model. Add archive consumer coverage and bump storage to 0.2.0-rc.2; CLI RC2 is unpublished.
+AC-05: Verify private download denial, no-store attachment behavior, and invalid upload rejection using installed scaffold; document residual risks, compatibility and rollback. No production I/O, migration, antivirus or automatic orphan deletion.
