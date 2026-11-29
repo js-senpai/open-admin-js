@@ -1,0 +1,95 @@
+name: Engineering baseline evidence
+on:
+  pull_request:
+    paths:
+      - 'scripts/ai/**'
+      - '.github/workflows/engineering-baseline.yml'
+      - 'specs/M0-01-04-baseline/**'
+      - 'packages/**/package.json'
+      - 'pnpm-lock.yaml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  registry:
+    name: Public npm and package graph
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test scripts/ai/baseline.test.mjs
+      - run: node scripts/ai/package-graph.mjs baseline-artifacts
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: openadminjs-candidate
+          path: reference-cli
+          github-token: ${{ github.token }}
+          run-id: 45856669005
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: openadminjs-runtime-packages
+          path: reference-runtime
+          github-token: ${{ github.token }}
+          run-id: 45856669005
+      - run: node scripts/ai/registry-baseline.mjs baseline-artifacts reference-cli reference-runtime
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: engineering-registry-and-graph
+          path: baseline-artifacts/
+  coverage:
+    name: Workspace coverage baseline (informational)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: openadminjs
+          POSTGRES_PASSWORD: openadminjs
+          POSTGRES_DB: openadminjs
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U openadminjs" --health-interval 10s --health-timeout 5s --health-retries 5
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DATABASE_URL: postgresql://openadminjs:openadminjs@localhost:5432/openadminjs?schema=public
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install version-matched temporary coverage tooling
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('vitest/package.json').version")
+          pnpm add -Dw --save-exact --ignore-scripts "@vitest/coverage-v8@$version"
+          git restore -- package.json pnpm-lock.yaml
+      - run: pnpm exec prisma generate --schema prisma/schema.prisma
+      - run: pnpm --filter @openadminjs/resource build
+      - run: node scripts/ai/coverage-baseline.mjs baseline-artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: engineering-coverage
+          path: baseline-artifacts/
