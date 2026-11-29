@@ -7,4 +7,5 @@
 - [x] Inspect mail, storage and resource-hook effect boundaries
 - [ ] Run exact-head checks and complete general outbox/provider acceptance
 - [x] Implement durable file deletion and safe upload failure handling (AC-06/07)
-- [ ] Verify storage regressions and disposable PostgreSQL/temporary filesystem recovery
+- [x] Verify storage regressions and disposable PostgreSQL/temporary filesystem recovery in exact-head CI
+- [ ] Implement durable mail submission claims and password-reset cooldown (AC-08/09)

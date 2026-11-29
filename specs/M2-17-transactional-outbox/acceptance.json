@@ -50,6 +50,23 @@
         "docs/storage-security.md",
         ".github/workflows/ci.yml"
       ]
+    },
+    {
+      "id": "AC-08",
+      "tests": [
+        "apps/api/src/mail/mail-delivery.test.ts",
+        "apps/api/src/mail/mail.service.test.ts",
+        "docs/mail-delivery.md"
+      ]
+    },
+    {
+      "id": "AC-09",
+      "tests": [
+        "apps/api/src/auth/auth.service.test.ts",
+        "apps/api/src/auth/session-security.integration.test.ts",
+        "docs/mail-delivery.md",
+        ".github/workflows/ci.yml"
+      ]
     }
   ]
 }
