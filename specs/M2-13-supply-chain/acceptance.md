@@ -24,3 +24,5 @@
 - AC-12: local Node 22.16.0 RED missing module, GREEN 6/6 scoped policy fixtures. Official Docker Hub tag API returned all four OCI index digests with Linux amd64/arm64 metadata. Existing CI/root Dockerfile/Compose image references pinned; exact-head policy CI, Docker pulls/build and Compose startup NOT RUN locally (Docker and registry DNS unavailable). No release authorization.
 
 - AC-11 exact head a3f7cbf: agent 46259861323 and diagnostics 46259861318 passed; baseline 46259861296 and CI 46259861322 failed. CLI pack job 141336837635 rejected the archive during preflight; dependent DB/scaffold jobs skipped. Reproduced the checksum mismatch using actual offline npm pack and GNU sha256sum ./archive: the verifier expected a bare basename. Local RED/GREEN 1/1 regression now accepts only the exact basename or ./basename with matching hash and one line, rejecting traversal, absolute/nested paths and duplicate lines. Full actual CLI candidate and new-head CI pending.
+
+- AC-13: authored regression fixtures; RED missing implementation in local Node 22.16.0. Release-side acceptance pending.

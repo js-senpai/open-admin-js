@@ -102,6 +102,17 @@
         ".github/workflows/quality-gates.yml",
         "specs/M2-13-supply-chain/acceptance.md"
       ]
+    },
+    {
+      "id": "AC-13",
+      "tests": [
+        "scripts/ai/release-audit.test.mjs",
+        ".github/workflows/ci.yml",
+        ".github/workflows/publish-cli.yml",
+        ".github/workflows/publish-runtime.yml",
+        ".github/workflows/bootstrap-runtime.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
     }
   ]
 }
