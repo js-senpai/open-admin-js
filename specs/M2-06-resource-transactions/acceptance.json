@@ -1,0 +1,31 @@
+{
+  "id": "M2-06",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/api/src/admin/resource-transactions.integration.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/api/src/admin/admin-resource.service.test.ts",
+        "apps/api/src/admin/resource-transactions.integration.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        ".github/workflows/ci.yml",
+        "apps/api/src/admin/resource-transactions.integration.test.ts"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "docs/resource-lifecycle-transactions.md"
+      ]
+    }
+  ]
+}
