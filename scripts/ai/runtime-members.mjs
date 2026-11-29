@@ -1,4 +1,5 @@
 import { gunzipSync } from 'node:zlib';
+import { assertNoRecognizableSecrets, assertPublicMemberPath } from './archive-secrets.mjs';
 
 const BLOCK = 512;
 const MAX_EXPANDED = 128 * 1024 * 1024;
@@ -30,6 +31,7 @@ function verifyMetadata(bytes, name, entry) {
 // rather than interpreting them differently from npm's extraction code.
 export function inspectRuntimeArchive(compressed, name, entry) {
   const bytes = gunzipSync(compressed, { maxOutputLength: MAX_EXPANDED });
+  assertNoRecognizableSecrets(bytes);
   if (bytes.length % BLOCK !== 0) throw Error('Invalid tar length');
   const files = new Set();
   const parents = new Set();
@@ -48,6 +50,7 @@ export function inspectRuntimeArchive(compressed, name, entry) {
     if (checksum !== octal(header.subarray(148, 156))) throw Error('Invalid tar checksum');
     const prefix = field(header.subarray(345, 500));
     const path = (prefix ? prefix + '/' : '') + field(header.subarray(0, 100));
+    assertPublicMemberPath(path);
     const key = path.toLowerCase();
     if (!safeMember(path, name) || files.has(key) || parents.has(key)) throw Error('Invalid or duplicate runtime tar member');
     const segments = key.split('/');

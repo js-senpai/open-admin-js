@@ -9,3 +9,8 @@ Runtime archive integrity: author negative fixtures, implement one shared valida
 Archive members: extend the existing shared preflight without additional dependencies or runners. Verify only the narrow output format of pack-runtime.mjs; reject unknown tar extensions rather than attempting general-purpose extraction. Validate via synthetic negative cases and offline npm pack fixtures, then existing installed runtime smoke.
 
 History scanner: test real disposable Git histories, implement bounded read-only reachable-object inspection, and use the existing full-depth Linux agent-policy job. No automatic history rewrite, secret rotation, network validation or new dependency.
+
+
+Artifact SBOM: project the existing installed runtime consumer graph per archive and resolve the CLI lockfile in isolation without lifecycle scripts. Bind root identity and SHA-512; document platform and resolution limits.
+
+Archive credentials: share the history scanner's patterns, use bounded raw expanded-byte recognition plus filename checks before install/publish. Keep the runtime parser's narrow structural rules; use GNU tar listing for CLI long paths without extraction, and repeat CLI checksum and scan in the publish job. Reuse existing runners and record negative fixtures and exact-head evidence.

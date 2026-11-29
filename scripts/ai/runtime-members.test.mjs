@@ -48,3 +48,9 @@ test('accepts a real npm pack artifact without network access', t => {
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotThrow(() => inspectRuntimeArchive(readFileSync(join(dir, result.stdout.trim())), name, entry));
 });
+
+test('rejects recognizable credentials and confidential filenames in runtime archives', () => {
+  const fake = 'gh' + 'p_' + 'Z'.repeat(36);
+  assert.throws(() => inspectRuntimeArchive(archive([manifest(), file('package/dist/index.js', Buffer.from(fake))]), name, entry), /github-token/);
+  assert.throws(() => inspectRuntimeArchive(archive([manifest(), file(), file('package/dist/fixture.p12', 'ordinary')]), name, entry), /member path/);
+});

@@ -17,3 +17,6 @@
 
 - AC-09 exact head 3b87962: CI 46257743474, agent 46257743494 and diagnostics 46257743483 passed; engineering baseline 46257743515 failed.
 - AC-10: Node 22.16.0 / npm 10.9.2 RED missing module then GREEN 7/7 projection tests using real offline npm tarballs and installation; separate offline lockfile-only npm SBOM fixture generated successfully. Actual CLI integration, all 13 real runtime projections, complete CycloneDX schema validation and exact-head CI NOT RUN locally. DNS and pnpm unavailable. No release authorization.
+
+- AC-10 exact head 3830642: CI 46258810916 and diagnostics 46258810930 passed; engineering baseline 46258810867 failed; agent 46258810899 failed on unmapped AC-10 on Linux and Windows. The Linux history scan returned 3070 objects, 1451 blobs, no recognized findings. AC-10 mapping restored in e67be90; new-head policy CI pending.
+- AC-11: local Node 22.16.0 / npm 10.9.2 RED missing module, GREEN 7/7 standalone archive tests using real offline npm pack and GNU tar, including rerun with shared rules. Added runtime integration assertion, not run locally. Actual CLI and 13 runtime archives, complete policy checks and exact-head CI NOT RUN locally (checkout DNS and pnpm unavailable). No publication or staging.

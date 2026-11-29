@@ -227,6 +227,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter openadminjs build
+      - run: node --test scripts/ai/archive-secrets.test.mjs
       - name: Pack and validate contents
         working-directory: packages/cli
         run: |
@@ -234,6 +235,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/candidate"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/candidate"
           cd "$RUNNER_TEMP/candidate"
+          sha256sum ./*.tgz > SHA256SUMS
+          node "$GITHUB_WORKSPACE/scripts/ai/archive-secrets.mjs" "$PWD"
           tar -tzf ./*.tgz > contents.txt
           if grep -E '(^|/)\.env($|\.)' contents.txt | grep -vE '/\.env(\.production)?\.example$'; then
             echo "::error::Real env file in candidate"; exit 1
@@ -242,7 +245,6 @@ jobs:
             echo "::error::Unexpected file in candidate"; exit 1
           fi
           grep -q '^package/dist/index.js$' contents.txt
-          sha256sum ./*.tgz > SHA256SUMS
       - name: Generate CLI candidate SBOM
         run: |
           set -euo pipefail

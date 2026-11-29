@@ -2,13 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const rules = [
-  ['private-key', /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----/],
-  ['github-token', /(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})/],
-  ['aws-access-key', /(?:AKIA|ASIA)[A-Z0-9]{16}/],
-  ['stripe-live-key', /[sr]k_live_[A-Za-z0-9]{16,}/],
-  ['npm-token', /npm_[A-Za-z0-9]{30,}/],
-];
+import { credentialRules as rules } from './credential-rules.mjs';
 const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const MiB = 1024 * 1024;
 

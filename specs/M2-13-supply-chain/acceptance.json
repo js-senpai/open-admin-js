@@ -82,6 +82,16 @@
         ".github/workflows/ci.yml",
         "specs/M2-13-supply-chain/acceptance.md"
       ]
+    },
+    {
+      "id": "AC-11",
+      "tests": [
+        "scripts/ai/archive-secrets.test.mjs",
+        "scripts/ai/runtime-members.test.mjs",
+        ".github/workflows/ci.yml",
+        ".github/workflows/publish-cli.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
     }
   ]
 }
