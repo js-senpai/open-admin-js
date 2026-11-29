@@ -28,6 +28,13 @@
         "architecture/adr/0002-maintenance-outbox.md",
         "specs/M2-17-transactional-outbox/acceptance.md"
       ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "apps/api/src/store/payment/payment-reconciliation.test.ts",
+        "docs/queue-reliability.md"
+      ]
     }
   ]
 }
