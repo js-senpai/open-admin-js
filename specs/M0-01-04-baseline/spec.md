@@ -11,3 +11,5 @@ Scope: M0-01, M0-02 and M0-04. Read-only evidence; no release, dependency upgrad
 
 ## Non-goals
 No percentage thresholds yet, no claim that workspace coverage includes external integration paths, no public publication or release promotion. The historical archive is the comparison target, not a rebuilt tarball.
+
+Coverage refinement: keep the frozen workspace dependency graph unchanged by installing the matching provider in a temporary external directory. Check the API's actual generated client import. A zero-denominator report is not a coverage percentage: only the three inspected type-only contract packages may be marked not applicable, and only after passing their tests and producing a complete empty report.

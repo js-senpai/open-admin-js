@@ -43,3 +43,11 @@ export function summarizeCoverage(report) {
   }
   return metrics;
 }
+
+const typeOnlyPackages = new Set(["@openadminjs/notifications","@openadminjs/queue","@openadminjs/plugin-sdk"]);
+export function coverageStatus(name, exitCode, report) {
+  if(exitCode!==0)return "test-failed";
+  if(summarizeCoverage(report))return "measured";
+  if(typeOnlyPackages.has(name)&&["lines","branches","functions","statements"].every(k=>report?.total?.[k]?.total===0&&report.total[k].covered===0))return "not-applicable-type-only";
+  return "report-missing";
+}

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { classifyRegistry, graphOrder, coverageKind, summarizeCoverage, readProjects } from "./baseline-lib.mjs";
+import { classifyRegistry, graphOrder, coverageKind, summarizeCoverage, readProjects, coverageStatus } from "./baseline-lib.mjs";
 
 test("registry distinguishes unavailable, missing, unverified and integrity mismatch", () => {
   assert.equal(classifyRegistry(null, "1.0.0", "sha512-x").status, "unavailable");
@@ -40,4 +40,14 @@ test("workspace discovery ignores directories without manifests", t => {
   assert.deepEqual(readProjects(root).map(p=>p.path),["packages/live"]);
   writeFileSync(join(root,"packages/legacy/package.json"),"{");
   assert.throws(()=>readProjects(root),SyntaxError);
+});
+
+test("empty coverage only qualifies for known type-only contracts, never a failure",()=>{
+  const empty={total:Object.fromEntries(["lines","branches","functions","statements"].map(k=>[k,{total:0,covered:0,pct:100}]))};
+  assert.equal(coverageStatus("@openadminjs/queue",0,empty),"not-applicable-type-only");
+  assert.equal(coverageStatus("@openadminjs/queue",1,empty),"test-failed");
+  assert.equal(coverageStatus("@openadminjs/queue",0,null),"report-missing");
+  assert.equal(coverageStatus("@openadminjs/mail",0,empty),"report-missing");
+  const covered={total:Object.fromEntries(["lines","branches","functions","statements"].map(k=>[k,{total:10,covered:5,pct:50}]))};
+  assert.equal(coverageStatus("@openadminjs/queue",0,covered),"measured");
 });

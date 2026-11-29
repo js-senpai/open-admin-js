@@ -11,7 +11,8 @@
       "id": "AC-02",
       "tests": [
         "scripts/ai/baseline.test.mjs",
-        ".github/workflows/engineering-baseline.yml"
+        ".github/workflows/engineering-baseline.yml",
+        "scripts/ai/coverage-baseline.mjs"
       ]
     },
     {
