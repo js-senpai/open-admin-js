@@ -1,0 +1,7 @@
+# ADR 0002 — Durable maintenance intent
+
+Status: proposed for the unpublished RC2 candidate; owner review and exact-head CI required.
+
+The built-in maintenance operation currently crosses PostgreSQL and Redis without an atomic commit. Redis acknowledgement does not prove durable completion. A generic outbox table would need provider-specific migrations and installed-schema acceptance. For this no-business-effect demo only, reserve an immutable JobLog intent with a distinct name and deterministic ID before enqueue. JobLog is read-only through the registered resource. The relay retries stable IDs and uses durable terminal events, not Redis acknowledgement, to close the intent. Preserve optional Redis and the existing response contract. No destructive migration or dependency change.
+
+Trade-offs: at-least-once transport, retained database rows, bounded batch polling and possible duplicate Redis submissions across replicas. Completion is idempotent for this demo; external effects are not covered. No automatic retry of ambiguous financial or mail operations. Monitor pending/failed rows, protect the database and retain intent/completion evidence together. A general business outbox requires atomic insertion within the business transaction, leases/fencing, retention and per-handler idempotency. Rollback requires stopping all relays and reviewing outstanding intents before starting older producers. Do not delete pending evidence as a rollback.

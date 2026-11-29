@@ -1,0 +1,33 @@
+{
+  "id": "M2-17",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/api/src/queue/queue.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/api/src/queue/queue.service.test.ts",
+        "apps/api/src/queue/queue-reliability.integration.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/api/src/queue/queue-reliability.integration.test.ts",
+        ".github/workflows/ci.yml"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "docs/queue-reliability.md",
+        "architecture/adr/0002-maintenance-outbox.md",
+        "specs/M2-17-transactional-outbox/acceptance.md"
+      ]
+    }
+  ]
+}

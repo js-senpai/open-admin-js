@@ -1,0 +1,6 @@
+# M2-17 — Transactional outbox and external side effects
+
+AC-01: For the built-in maintenance job, persist an immutable user-scoped intent in PostgreSQL before any Redis submission. A failed database write cannot trigger an enqueue. Preserve the existing request ID, response and disabled-Redis contract. A duplicate key reuses the original payload and never creates another intent.
+AC-02: Reconcile pending intents on a bounded non-overlapping background loop and on explicit retry. Use stable Redis IDs, re-submit after Redis loss, and stop at durable completion or terminal failure. Keep the intent until terminal evidence exists; a Redis acknowledgement alone is not completion. Validate stored payloads and identity, and redact errors. At-least-once delivery only, no exactly-once external work.
+AC-03: Exercise failure before enqueue, Redis failure after intent persistence, replay, lost Redis job, concurrent dispatch and completion with unit and disposable Redis/PostgreSQL tests. Reuse existing CI jobs.
+AC-04: Review other external effects (payments, mail, storage, hooks), document provider-specific reconciliation and remaining release gates. No live payment, email or production I/O; no blind retries of ambiguous financial operations. General business transaction/outbox API and provider reconciliation require separate acceptance before M2 closure.
