@@ -32,3 +32,7 @@ The stable CLI channel is distinct from V2. The V2 runtime registry set is incom
 5. Leave stage placeholders/latest unchanged until a separate stable release is reviewed. Update docs, release notes and llms.txt after actual acceptance.
 
 No npm publication, tag changes, token configuration, or deployment were performed by this audit.
+
+## Read-only recovery preflight
+
+Engineering baseline CI now runs scripts/ai/registry-consumer.mjs against the fresh registry snapshot and original historical manifest. Its recovery.json records the dependency-first still-missing subset, tag drift and registry-smoke status. A successful preflight with blocked-missing or blocked-tags is **not** release acceptance. Once every candidate and next tag matches, it installs exact versions into a fresh temporary consumer, verifies the lockfile and runs the public imports plus CLI help. Full scaffold/database acceptance remains a separate M1 gate. Do not use historical artifact recovery to assert provenance for a different commit; the maintainer must choose a truthful supported publication/provenance path. No publishing workflow is changed by this preflight.
