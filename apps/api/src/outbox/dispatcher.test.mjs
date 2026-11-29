@@ -1,4 +1,4 @@
-import {test} from 'vitest';
+import {test,vi} from 'vitest';
 import assert from 'node:assert/strict';
 import {BusinessOutboxDispatcher} from './dispatcher.ts';
 const topic='example.sync.v1';
@@ -18,3 +18,15 @@ test('claim error never invokes handler',async()=>{const f=fixture();const updat
 test('malformed reference quarantined',async()=>{const f=fixture();f.rows[0].reference='https://bad';await f.worker(async()=>{throw Error('must not run')}).runBatch();assert.equal(f.rows[0].status,'uncertain');});
 test('local batch coalescing and stop',async()=>{const f=fixture();let calls=0;const w=f.worker(async()=>{calls++;return'completed'});const a=w.runBatch();assert.equal(w.runBatch(),a);await a;await w.stop();f.rows[0].status='pending';await w.runBatch();assert.equal(calls,1);});
 test('rejects transaction client',()=>{assert.throws(()=>new BusinessOutboxDispatcher({outboxEvent:{}},new Map()),/root Prisma client/);});
+test('timeout aborts and holds slot until ignored cancellation settles',async()=>{
+ vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
+ const f=fixture(2);let release,entered,calls=0,signal;
+ const ready=new Promise(r=>entered=r);
+ const w=f.worker(async(_event,s)=>{calls++;signal=s;entered();return new Promise(r=>release=r)});
+ try{
+  const run=w.runBatch();await ready;await vi.advanceTimersByTimeAsync(30000);await run;
+  assert.equal(signal.aborted,true);assert.equal(f.rows[0].status,'uncertain');
+  await w.runBatch();assert.equal(calls,1);assert.equal(f.rows[1].status,'pending');
+  release('completed');await new Promise(r=>setImmediate(r));assert.equal(f.rows[0].status,'uncertain');
+ }finally{release?.('uncertain');vi.useRealTimers();}
+});
