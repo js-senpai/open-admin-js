@@ -1,0 +1,32 @@
+{
+  "id": "M2-13",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "scripts/ai/workflow-pins.test.mjs",
+        "scripts/ai/check-workflow-pins.mjs"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "scripts/ai/workflow-pins.test.mjs",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        ".github/workflows/engineering-baseline.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    }
+  ]
+}

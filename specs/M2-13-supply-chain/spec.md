@@ -1,0 +1,6 @@
+# M2-13 — Supply-chain hardening (workflow slice)
+
+AC-01: Pin every external action in repository workflows to a full 40-character upstream commit SHA, preserving the current major versions. Keep local reusable workflows permitted. A repository policy check rejects mutable action refs and malformed uses declarations; do not treat the check as a general YAML parser or a substitute for review.
+AC-02: Explicitly disable checkout credential persistence throughout workflows. Preserve existing tests, permissions, manual release approval, main-only conditions, OIDC and stage-only bootstrap. Serialize all three release workflows in one concurrency group without cancellation.
+AC-03: Collect a read-only production dependency audit and installed dependency inventory in the existing engineering evidence job, without a new runner or package install. Preserve nonzero audit exit status as evidence, distinguish it from a clean audit, and do not silently convert it into release approval. No automatic dependency upgrades.
+AC-04: Record upstream pins, documented limitations and exact test evidence. A standardized release-artifact SBOM, full advisory triage, secret history scan, container digest pins and production release approval remain separate open gates.
