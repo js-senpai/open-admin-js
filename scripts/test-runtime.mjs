@@ -20,4 +20,14 @@ try{
  assert.equal(install.status,0);
  writeFileSync(join(cwd,"smoke.mjs"),readFileSync(new URL("./runtime-consumer.mjs",import.meta.url)));
  const result=spawnSync(process.execPath,["smoke.mjs"],{cwd,stdio:"inherit"});assert.equal(result.status,0);
+ // Inventory the installed combined consumer rather than the workspace.
+ const sbom=spawnSync("npm",["sbom","--omit=dev","--sbom-format=cyclonedx"],{cwd,encoding:"utf8",maxBuffer:32*1024*1024,stdio:["ignore","pipe","inherit"]});
+ assert.equal(sbom.status,0,"Runtime consumer SBOM generation failed");
+ const bom=JSON.parse(sbom.stdout);
+ assert.equal(bom.bomFormat,"CycloneDX");
+ assert.ok(Array.isArray(bom.components)&&Array.isArray(bom.dependencies),"Missing SBOM graph");
+ for(const [name,entry] of Object.entries(manifest)){
+  assert.ok(bom.components.some(component=>component.name===name&&component.version===entry.version),"Missing runtime candidate in SBOM: "+name);
+ }
+ writeFileSync(join(dir,"runtime-consumer.cdx.json"),JSON.stringify(bom,null,2)+"\n");
 }finally{rmSync(cwd,{recursive:true,force:true});}
