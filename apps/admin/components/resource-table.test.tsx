@@ -118,15 +118,15 @@ it("selects only current valid rows, marks partial selection and asks before des
 });
 it("reports all failed ids and never retries a partially successful bulk action",async()=>{
   vi.spyOn(window,"confirm").mockReturnValue(true);
-  vi.mocked(api).mockResolvedValue({ok:0,failures:[{id:"a",message:"Denied"},{id:"b",message:"Conflict"}]});
+  vi.mocked(api).mockResolvedValue({ok:1,failures:[{id:"a",message:"Denied"},{id:"b",message:"Conflict"}]});
   const refresh=vi.fn();
-  const view=render(<ResourceTable resource={bulkResource} rows={bulkRows} onRefresh={refresh}/>);
+  const view=render(<ResourceTable resource={bulkResource} rows={[...bulkRows,{id:"c",title:"C"}]} onRefresh={refresh}/>);
   fireEvent.click(view.getByLabelText("Select all on this page"));
   fireEvent.click(view.getByRole("button",{name:"Delete"}));
-  await waitFor(()=>expect(view.getByText("0 succeeded, 2 failed")).toBeTruthy());
+  await waitFor(()=>expect(view.getByText("1 succeeded, 2 failed")).toBeTruthy());
   expect(view.getByText("a: Denied")).toBeTruthy();
   expect(view.getByText("b: Conflict")).toBeTruthy();
-  expect(view.queryByText("2 selected")).toBeNull();
+  expect(view.queryByText("3 selected")).toBeNull();
   expect(api).toHaveBeenCalledTimes(1);
   expect(refresh).toHaveBeenCalledTimes(1);
   vi.restoreAllMocks();
@@ -162,4 +162,28 @@ it("uses the same bounded reorder payload for keyboard buttons and drag",async()
   fireEvent.drop(handles[0]!.closest("tr")!);
   await waitFor(()=>expect(api).toHaveBeenCalledTimes(2));
   expect(vi.mocked(api).mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ids:["b","a"],baseIndex:20}));
+});
+
+it("does not turn malformed bulk counts into success", async()=>{
+  vi.spyOn(window,"confirm").mockReturnValue(true);
+  vi.mocked(api).mockResolvedValue({ok:2,failures:[{id:"a",message:"Conflict"}]});
+  const refresh=vi.fn();
+  const view=render(<ResourceTable resource={bulkResource} rows={bulkRows} onRefresh={refresh}/>);
+  fireEvent.click(view.getByLabelText("Select all on this page"));
+  fireEvent.click(view.getByRole("button",{name:"Delete"}));
+  await waitFor(()=>expect(view.getByRole("alert").textContent).toContain("outcome is unknown"));
+  expect(view.queryByText("2 succeeded, 1 failed")).toBeNull();
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  vi.restoreAllMocks();
+});
+it("discards drag state when the page snapshot changes",()=>{
+  const ordered=[{id:"a",title:"A",order:0},{id:"b",title:"B",order:1}];
+  const sortable:ResourceMeta={...resource,fields:{...resource.fields,order:{type:"number",sortable:true}}};
+  const pagination={page:1,limit:20,total:2,pages:1};
+  const view=render(<ResourceTable resource={sortable} rows={ordered} sort={{field:"order",dir:"asc"}} pagination={pagination}/>);
+  fireEvent.dragStart(view.getAllByTitle("Drag to reorder")[1]!);
+  view.rerender(<ResourceTable resource={sortable} rows={[...ordered]} sort={{field:"order",dir:"asc"}} pagination={pagination}/>);
+  fireEvent.drop(view.getAllByTitle("Drag to reorder")[0]!.closest("tr")!);
+  expect(api).not.toHaveBeenCalled();
 });

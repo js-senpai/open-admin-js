@@ -135,7 +135,8 @@ export function ResourceTable({
   const [inlineBusy, setInlineBusy] = useState<string | null>(null);
   const [tableMessage, setTableMessage] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ rowId: string; field: string; value: string } | null>(null);
-  const [dragRowId, setDragRowId] = useState<string | null>(null);
+  const [rowDrag, setRowDrag] = useState<{id:string;rows:typeof rows;resource:string} | null>(null);
+  const dragRowId = rowDrag?.rows === rows && rowDrag.resource === resource.name ? rowDrag.id : null;
   const [dragCol, setDragCol] = useState<string | null>(null);
   const mutationRef = useRef(false);
   const inlineErrorId = useId();
@@ -163,7 +164,7 @@ export function ResourceTable({
     setSelection(null);
     setEditing(null);
     setInlineError(null);
-    setDragRowId(null);
+    setRowDrag(null);
   }, [resource.name, rows, search, sort, pagination?.page]);
 
   useEffect(() => {
@@ -251,12 +252,12 @@ export function ResourceTable({
     }
   }
 
-  const onRowDragStart = (id: string) => { if (!actionsDisabled && !editingCurrent && reorderPage?.ids.includes(id)) setDragRowId(id); };
-  const onRowDragEnd = () => setDragRowId(null);
+  const onRowDragStart = (id: string) => { if (!actionsDisabled && !editingCurrent && reorderPage?.ids.includes(id)) setRowDrag({id, rows, resource: resource.name}); };
+  const onRowDragEnd = () => setRowDrag(null);
   const onRowDrop = (targetId: string) => {
     const source = dragRowId;
-    setDragRowId(null);
-    if (source) void persistReorder(source, targetId);
+    setRowDrag(null);
+    if (source && rowDrag?.rows === rows && rowDrag.resource === resource.name) void persistReorder(source, targetId);
   };
 
   const runBulkAction = async (action: string) => {

@@ -7,6 +7,7 @@ describe("table action boundaries",()=>{
   });
   it("requires complete counts and unique requested failure ids",()=>{
     expect(parseBulkResult(["a","b"],{ok:1,failures:[{id:"b",message:"Denied"}]})).toEqual({ok:1,failures:[{id:"b",message:"Denied"}]});
+    expect(parseBulkResult(["a"],{ok:0,failures:[{id:"a",message:"x".repeat(300)}]}).failures[0].message.length).toBe(256);
     for(const value of [{ok:2,failures:[{id:"b",message:"Denied"}]},{ok:1,failures:[{id:"z",message:"Denied"}]},{ok:0,failures:[{id:"a",message:"x"},{id:"a",message:"x"}]},null]) expect(()=>parseBulkResult(["a","b"],value)).toThrow();
   });
   it("only reorders a complete canonical contiguous page and keeps existing slots",()=>{
