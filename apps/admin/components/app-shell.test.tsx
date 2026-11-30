@@ -15,11 +15,15 @@ const hit={resource:"posts",resourceLabel:"Posts",id:"one",title:"First result"}
 function Probe(){const {resource,loading}=useResourceAccess(meta);return <span>{loading?"grant pending":resource?.permissions.update?"grant ready":"grant denied"}</span>;}
 function mount(){return render(<AppShell><Probe/></AppShell>);}
 function fixture(){vi.mocked(api).mockResolvedValueOnce(me).mockResolvedValueOnce([meta]).mockResolvedValueOnce({enabled:false});}
+const dialogShow=Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype,"showModal");
+const dialogClose=Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype,"close");
 beforeEach(()=>{
+ if(!HTMLDialogElement.prototype.showModal) Object.defineProperty(HTMLDialogElement.prototype,"showModal",{configurable:true,writable:true,value:function(){}});
+ if(!HTMLDialogElement.prototype.close) Object.defineProperty(HTMLDialogElement.prototype,"close",{configurable:true,writable:true,value:function(){}});
  vi.spyOn(HTMLDialogElement.prototype,"showModal").mockImplementation(function(this:HTMLDialogElement){this.setAttribute("open","");});
  vi.spyOn(HTMLDialogElement.prototype,"close").mockImplementation(function(this:HTMLDialogElement){this.removeAttribute("open");});
 });
-afterEach(()=>{cleanup();vi.restoreAllMocks();vi.resetAllMocks();route.pathname="/dashboard";});
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.resetAllMocks();route.pathname="/dashboard";if(dialogShow)Object.defineProperty(HTMLDialogElement.prototype,"showModal",dialogShow);else Reflect.deleteProperty(HTMLDialogElement.prototype,"showModal");if(dialogClose)Object.defineProperty(HTMLDialogElement.prototype,"close",dialogClose);else Reflect.deleteProperty(HTMLDialogElement.prototype,"close");});
 it("fails closed on navigation load error and retries with actual grants",async()=>{
  vi.mocked(api).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([]);
  const view=mount();
@@ -79,5 +83,25 @@ it("uses a single modal for mobile navigation and closes on route change",async(
  expect(view.getAllByRole("dialog")).toHaveLength(1);
  expect(view.getByRole("dialog",{name:"Search workspace"})).toBeTruthy();
  route.pathname="/profile";view.rerender(<AppShell><Probe/></AppShell>);
+ expect(dialog.hasAttribute("open")).toBe(false);
+});
+
+it("keeps navigation usable when optional AI status fails",async()=>{
+ vi.mocked(api).mockResolvedValueOnce(me).mockResolvedValueOnce([meta]).mockRejectedValueOnce(new Error("AI offline"));
+ const view=mount();
+ await waitFor(()=>expect(view.getByText("grant ready")).toBeTruthy());
+ expect(view.getByRole("link",{name:"Posts"})).toBeTruthy();
+ expect(view.queryByRole("link",{name:"Assistant"})).toBeNull();
+ expect(view.queryByRole("button",{name:"Retry navigation"})).toBeNull();
+});
+it("closes mobile navigation on desktop resize or native cancel",async()=>{
+ fixture();const view=mount();await waitFor(()=>expect(view.getByText("grant ready")).toBeTruthy());
+ const trigger=view.getByRole("button",{name:"Open navigation"});
+ trigger.focus();fireEvent.click(trigger);
+ const dialog=view.getByRole("dialog",{name:"Workspace navigation"});
+ fireEvent(window,new Event("resize"));
+ expect(dialog.hasAttribute("open")).toBe(false);
+ fireEvent.click(trigger);
+ fireEvent(dialog,new Event("cancel",{cancelable:true}));
  expect(dialog.hasAttribute("open")).toBe(false);
 });

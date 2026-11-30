@@ -61,6 +61,7 @@ export function AppShell({children}:{children:React.ReactNode}){
   },[navRevision]);
 
   function retryNavigation(){
+    setResult(null);setRevision(n=>n+1);
     setSession(null);setNavError(false);setAiEnabled(false);setNavRevision(n=>n+1);
   }
 
@@ -84,8 +85,8 @@ export function AppShell({children}:{children:React.ReactNode}){
   useEffect(()=>{
     const keydown=(event:KeyboardEvent)=>{
       if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"&&!event.repeat){
-        event.preventDefault();
         if(document.querySelector("dialog[open]") && !dialog.current?.open) return;
+        event.preventDefault();
         changeModal(modeRef.current==="search"?null:"search");
       }
     };
@@ -105,7 +106,8 @@ export function AppShell({children}:{children:React.ReactNode}){
       if(element.open) element.close();
       const target=returnFocus.current;
       returnFocus.current=null;
-      if(target?.isConnected) target.focus();
+      if(target?.isConnected && window.getComputedStyle(target).display!=="none") target.focus();
+      else if(target?.isConnected) document.getElementById("workspace-main")?.focus();
     }
   },[modal]);
 

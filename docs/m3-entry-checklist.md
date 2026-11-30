@@ -17,3 +17,5 @@ Inspect the actual admin components, route entrypoints, package scripts, scoped 
 Draft development now uses [CI economy](ci-economy.md). Full installed/browser acceptance is deferred to the review checkpoint, not waived.
 
 M3-01 AC-13 extends the existing installed Playwright smoke. The populated synthetic table/form/detail and filtered screenshots are collected in existing smoke artifacts on full review runs. No acceptance without exact-head browser evidence and human inspection; draft checks do not execute installed Playwright.
+
+M3-02 shell candidate covers AC-01–04 in [specs/M3-02-shell-ux](../specs/M3-02-shell-ux/spec.md). Continue profile/auth, preferences and operational screens; installed browser acceptance for M3-01 and M3-02 remains open.
