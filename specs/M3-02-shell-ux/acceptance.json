@@ -37,6 +37,20 @@
       "tests": [
         "apps/admin/app/profile/page.test.tsx"
       ]
+    },
+    {
+      "id": "AC-07",
+      "tests": [
+        "apps/admin/app/login/page.test.tsx",
+        "apps/admin/app/login/login-interaction.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-08",
+      "tests": [
+        "apps/admin/lib/locale.test.ts",
+        "apps/admin/app/settings/page.test.tsx"
+      ]
     }
   ]
 }

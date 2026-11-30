@@ -12,5 +12,8 @@ Preserve Open Core styling and same-origin BFF, session cookies and server autho
 - AC-05: Profile reads are cancellable on unmount/retry, stale responses cannot overwrite the visible account, malformed metadata fails closed, and loading, empty grants, error and explicit retry are distinct. Render read-only identity and grants; do not expose raw server errors in the profile.
 - AC-06: Sign-out remains a same-origin BFF POST with one in-flight attempt, no automatic retry and no client token reads. On failure keep the user on the profile with a generic retryable error; on success navigate to login even if optional legacy browser storage cleanup throws.
 
+- AC-07: Login permits only safe internal return paths, rejecting encoded separators, dot segments, control characters and authentication/internal endpoints. Failed credential, throttling, unavailable and malformed responses have bounded generic messages; concurrent submit is single-flight, no automatic retry, no token persistence. Optional SSO status is cancellable and only a successful exact enabled flag exposes the link.
+- AC-08: Language settings use explicit apply/reset, preserve valid plugin-registered BCP-47 codes, validate persisted values, and reload only after verified storage success. Storage failures have an accessible retryable message. Locale and theme remain browser-wide non-sensitive preferences, not account data; disclose shared-device scope and reset path. Per-account preference isolation is deferred.
+
 ## Non-goals
 No new API, schema, dependency, token persistence, auth policy, or product-wide redesign. No instant revocation guarantee; server is authoritative. Full shell/operational milestone remains open until later slices and browser evidence.
