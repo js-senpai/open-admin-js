@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { LocalStorage } from "@openadminjs/storage";
 import { cleanupScope } from "./storage-cleanup";
 import { appendBusinessIntent } from "../outbox/business-outbox";
+import { compactTerminalBatch, resolveUncertain } from "../outbox/retention";
 import { BusinessOutboxDispatcher, type OutboxHandler } from "../outbox/dispatcher";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma, PrismaClient } from "@prisma/client";
@@ -116,6 +117,36 @@ describe.skipIf(process.env.OPENADMIN_HOOK_DB_TEST !== "1")("resource lifecycle 
       await b.runBatch();
       expect(calls).toBe(1);
       expect(await db.outboxEvent.findUniqueOrThrow({ where: { id: expired } })).toMatchObject({ status: "uncertain", leaseToken: null, leaseUntil: null });
+    } finally {
+      try { await db.outboxEvent.deleteMany({ where: { topic } }); } finally { await other.$disconnect(); }
+    }
+  });
+  it("reconciles an uncertain event once and preserves replay after terminal compaction", async () => {
+    const other = new PrismaClient();
+    const topic = "retention." + suffix.replace(/-/g, "");
+    const intent = { topic, key: suffix, reference: "fixture" };
+    try {
+      const id = await db.$transaction(tx => appendBusinessIntent(tx, intent));
+      await db.outboxEvent.update({ where: { id }, data: { status: "uncertain", attempts: 1 } });
+      const first = { id, decision: "completed" as const, evidenceId: "fixture_case", attempt: 1 };
+      const second = { ...first, decision: "dead" as const };
+      const results = await Promise.all([resolveUncertain(db, first), resolveUncertain(other, second)]);
+      expect(results.filter(Boolean)).toHaveLength(1);
+      const winner = results[0] ? first : second;
+      expect(await resolveUncertain(db, winner)).toBe(true);
+      const old = new Date("2000-01-01T00:00:00Z");
+      await db.outboxEvent.update({ where: { id }, data: { updatedAt: old } });
+      const now = new Date("2001-01-01T00:00:00Z");
+      const compacted = await Promise.all([compactTerminalBatch(db, old, now), compactTerminalBatch(other, old, now)]);
+      expect(compacted.reduce((a,b) => a+b, 0)).toBe(1);
+      const archived = await db.outboxEvent.findUniqueOrThrow({ where: { id } });
+      expect(archived).toMatchObject({ status: winner.decision, reference: "", archivedAt: now, attempts: 1 });
+      expect(archived.referenceDigest).toMatch(/^[a-f0-9]{64}$/);
+      expect(archived.resolutionDigest).toMatch(/^[a-f0-9]{64}$/);
+      expect(await db.$transaction(tx => appendBusinessIntent(tx, intent))).toBe(id);
+      await expect(db.$transaction(tx => appendBusinessIntent(tx, { ...intent, reference: "other" }))).rejects.toThrow("conflict");
+      expect(await resolveUncertain(db, winner)).toBe(true);
+      expect(await db.outboxEvent.findUniqueOrThrow({ where: { id } })).toEqual(archived);
     } finally {
       try { await db.outboxEvent.deleteMany({ where: { topic } }); } finally { await other.$disconnect(); }
     }
