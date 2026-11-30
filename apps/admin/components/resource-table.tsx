@@ -140,6 +140,7 @@ export function ResourceTable({
   const [dragCol, setDragCol] = useState<string | null>(null);
   const mutationRef = useRef(false);
   const inlineErrorId = useId();
+  const tableTitleId = useId();
   const [reorderBusy, setReorderBusy] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const restoreFocus = useRef<string | null>(null);
@@ -349,7 +350,7 @@ export function ResourceTable({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between animate-in stagger-1">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-widest text-[#426b1d]">Resource</p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 id={tableTitleId} className="mt-1 break-words text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             {resource.label}
           </h1>
           <p className="mt-0.5 text-sm text-slate-500">
@@ -368,7 +369,7 @@ export function ResourceTable({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 animate-in stagger-2">
-        <div className="flex min-w-[200px] flex-1 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] transition-all focus-within:border-[#426b1d] focus-within:shadow-[0_0_0_3px_rgba(66,107,29,0.1)] dark:border-slate-700 dark:bg-slate-900">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] transition-all focus-within:border-[#426b1d] focus-within:shadow-[0_0_0_3px_rgba(66,107,29,0.1)] dark:border-slate-700 dark:bg-slate-900">
           <Search className="h-4 w-4 shrink-0 text-slate-400" />
           <input
             type="search"
@@ -463,7 +464,7 @@ export function ResourceTable({
       )}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04),0_8px_24px_rgba(0,0,0,0.04)] animate-in stagger-3 dark:border-slate-700 dark:bg-slate-900">
-        <div className="overflow-x-auto">
+        <div role="region" aria-labelledby={tableTitleId} tabIndex={0} className="overflow-x-auto">
           <table aria-busy={loading || busy} className={`w-full text-left ${textClass}`}>
             <thead className="border-b border-slate-100 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/50">
               <tr>
@@ -471,7 +472,7 @@ export function ResourceTable({
                   <th className={`${padClass} w-8`} aria-hidden />
                 )}
                 {bulkEnabled && (
-                  <th className={`${padClass} w-10`}>
+                  <th scope="col" className={`${padClass} w-10`}>
                     <input
                       type="checkbox"
                       className="rounded border-slate-300"
@@ -496,18 +497,14 @@ export function ResourceTable({
                       className={`${padClass} ${sortable ? "cursor-pointer select-none" : "cursor-grab active:cursor-grabbing"}`}
                       scope="col"
                       aria-sort={sortable ? sort?.field === name ? sort.dir === "asc" ? "ascending" : "descending" : "none" : undefined}
-                      tabIndex={sortable ? 0 : undefined}
-                      onKeyDown={(e) => {if(sortable && (e.key==="Enter"||e.key===" ")){e.preventDefault();handleSort(name);}}}
-                      onClick={() => sortable && handleSort(name)}
                     >
                       <div className="group flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        {field.label ?? name}
-                        {sortable && <SortIcon field={name} sort={sort} />}
+                        {sortable ? <button type="button" disabled={busy} onClick={()=>handleSort(name)} className="flex items-center gap-1 text-left" aria-label={"Sort by " + (field.label ?? name)}>{field.label ?? name}<SortIcon field={name} sort={sort}/></button> : field.label ?? name}
                       </div>
                     </th>
                   );
                 })}
-                <th className={`${padClass} text-right text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400`}>
+                <th scope="col" className={`${padClass} text-right text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400`}>
                   Actions
                 </th>
               </tr>

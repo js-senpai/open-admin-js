@@ -2,6 +2,8 @@
 
 ## Unreleased (RC2 candidate)
 
+- Admin resource UI: project effective session grants, guard direct create/edit routes, make record details keyboard/touch accessible, and add labelled scroll region and native sort buttons.
+
 - Admin tables: page-scoped bulk selection, destructive confirmation, per-record result reporting, refresh after ambiguous mutations, and native up/down or drag reorder on verified contiguous pages.
 
 - Admin tables: typed server-side filters, explicit apply/remove/reset, page sizes, bounded page navigation and recovery after record removal. Row reorder is unavailable on filtered/search/non-order views.

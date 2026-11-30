@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { AppShell } from "../../../components/app-shell";
+import { useResourceAccess } from "../../../components/resource-access-context";
 import { ResourceTable, type PaginationMeta, type SortState } from "../../../components/resource-table";
 import { api, type ResourceMeta } from "../../../lib/api";
 import { appendFilters, validateFilters, validPageSize, maxReachablePage, type ResourceFilter } from "../../../lib/resource-list-query";
@@ -12,6 +13,7 @@ const PAGE_SIZE = 20;
 const EMPTY_ROWS: Record<string, unknown>[] = [];
 
 function ResourceList({ resource }: { resource: ResourceMeta }) {
+  const {resource: access} = useResourceAccess(resource);
   const [query, setQuery] = useState<{ search: string; sort: SortState; page: number; limit: number; filters: ResourceFilter[] }>(() => ({
     search: "", page: 1, limit: PAGE_SIZE, filters: [],
     sort: resource.fields.order?.sortable && resource.fields.order.type === "number" ? { field: "order", dir: "asc" } : null
@@ -52,7 +54,7 @@ function ResourceList({ resource }: { resource: ResourceMeta }) {
   }, [key, resource.name, resource.fields, search, query.page, query.sort, query.limit, query.filters]);
 
   return <ResourceTable
-    resource={resource}
+    resource={access ?? resource}
     rows={current?.data?.data ?? EMPTY_ROWS}
     search={query.search}
     onSearchChange={value => { setQuery(previous => ({ ...previous, search: value.slice(0, 256), page: 1 })); refresh(); }}

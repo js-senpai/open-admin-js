@@ -187,3 +187,12 @@ it("discards drag state when the page snapshot changes",()=>{
   fireEvent.drop(view.getAllByTitle("Drag to reorder")[0]!.closest("tr")!);
   expect(api).not.toHaveBeenCalled();
 });
+
+it("provides a named scroll region and native sort buttons",()=>{
+ const onSortChange=vi.fn();
+ const sortable:ResourceMeta={...resource,fields:{...resource.fields,title:{type:"text",sortable:true}}};
+ const view=render(<ResourceTable resource={sortable} rows={rows} onSortChange={onSortChange}/>);
+ expect(view.getByRole("region",{name:"Posts"}).getAttribute("tabindex")).toBe("0");
+ fireEvent.click(view.getByRole("button",{name:"Sort by title"}));
+ expect(onSortChange).toHaveBeenCalledWith({field:"title",dir:"asc"});
+});

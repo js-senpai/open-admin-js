@@ -5,13 +5,14 @@ import { afterEach, expect, it, vi } from "vitest";
 import EditResourcePage from "../app/resources/[resource]/[id]/edit/page";
 import CreateResourcePage from "../app/resources/[resource]/create/page";
 import { api, type ResourceMeta } from "../lib/api";
+import { ResourceAccessContext } from "./resource-access-context";
 
 const params = vi.hoisted(() => ({ resource: "posts", id: "old" }));
 vi.mock("next/navigation", () => ({ useParams: () => params }));
-vi.mock("./app-shell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+vi.mock("./app-shell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <ResourceAccessContext.Provider value={{grants:["*"],loading:false}}>{children}</ResourceAccessContext.Provider> }));
 vi.mock("./resource-form", () => ({ ResourceForm: ({ resource, initialData }: { resource: ResourceMeta; initialData?: Record<string, unknown> }) => <div data-testid="form">{resource.name}:{String(initialData?.title ?? "create")}</div> }));
 vi.mock("../lib/api", () => ({ api: vi.fn() }));
-const meta: ResourceMeta = { name: "posts", label: "Posts", permissions: {}, fields: {} };
+const meta: ResourceMeta = { name: "posts", label: "Posts", permissions: {create:"posts.create",update:"posts.update"}, fields: {} };
 afterEach(() => { cleanup(); vi.resetAllMocks(); params.resource = "posts"; params.id = "old"; });
 it("ignores a late edit record from the previous route", async () => {
   let release!: (record: Record<string, unknown>) => void;
@@ -44,4 +45,16 @@ it("does not show a previous resource on create navigation", async () => {
   view.rerender(<CreateResourcePage />);
   expect(view.queryByTestId("form")).toBeNull();
   await waitFor(() => expect(view.getByRole("alert").textContent).toContain("Resource not found"));
+});
+
+it("denies direct create and edit routes without declared granted operation",async()=>{
+  vi.mocked(api).mockResolvedValueOnce([{...meta,permissions:{read:"posts.read"}}]);
+  const create=render(<CreateResourcePage/>);
+  await waitFor(()=>expect(create.getByRole("alert").textContent).toContain("permission"));
+  expect(create.queryByTestId("form")).toBeNull();
+  create.unmount();
+  vi.mocked(api).mockResolvedValueOnce([{...meta,permissions:{read:"posts.read"}}]).mockResolvedValueOnce({title:"Read only"});
+  const edit=render(<EditResourcePage/>);
+  await waitFor(()=>expect(edit.getByRole("alert").textContent).toContain("permission"));
+  expect(edit.queryByTestId("form")).toBeNull();
 });

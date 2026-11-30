@@ -12,3 +12,5 @@
 7. Typed filter controls using server bracket query grammar, bounded AND filters, page sizes and offset-safe navigation. Reset page atomically on filters/size and recover strictly lower pages after concurrent removal.
 
 8. Constrain selection and bulk results to the current snapshot, report partial/unknown outcomes, refresh without replay, and share strict canonical page reorder validation between drag and native movement controls.
+
+9. Project declared capabilities against existing shell effective grants; fail closed for writes, fence detail route, add native keyboard sort and mobile wrapping, and protect quick edit and destructive actions.

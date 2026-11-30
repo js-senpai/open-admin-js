@@ -19,4 +19,5 @@
 - [x] Implement page-scoped bulk outcomes and canonical keyboard/drag reorder (AC-09/10)
 - [ ] Verify bulk/reorder regressions and installed browser acceptance
 
-- [ ] Implement grant-aware resource UI and responsive keyboard improvements (AC-11/12)
+- [x] Implement grant-aware resource UI and responsive keyboard improvements (AC-11/12)
+- [ ] Verify scoped grant/accessibility and browser/mobile tests

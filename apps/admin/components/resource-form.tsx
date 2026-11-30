@@ -116,6 +116,7 @@ function RelationPicker({ field, value, onChange, disabled, controlId, errorId }
           aria-invalid={Boolean(errorId)}
           aria-describedby={errorId}
           aria-expanded={active}
+          aria-required={Boolean(field.required)}
           aria-controls={active ? controlId + "-options" : undefined}
           disabled={disabled || !relatedResource}
           onClick={() => { if (open) close(); else { setResult(null); setOpen(true); } }}
@@ -295,7 +296,7 @@ export function ResourceForm({ resource, mode, recordId, initialData }: Props) {
   }
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} aria-busy={submitting} className="mx-auto max-w-2xl space-y-6 animate-in">
+    <form ref={formRef} onSubmit={onSubmit} aria-busy={submitting} className="mx-auto min-w-0 max-w-2xl space-y-6 animate-in">
       {/* Header */}
       <div className="flex items-center gap-3 stagger-1">
         <Link
@@ -309,14 +310,14 @@ export function ResourceForm({ resource, mode, recordId, initialData }: Props) {
           <p className="text-[11px] font-bold uppercase tracking-widest text-[#426b1d]">
             {mode === "create" ? "New record" : "Edit record"}
           </p>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="break-words text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             {mode === "create" ? "Create" : "Edit"} {resource.label}
           </h1>
         </div>
       </div>
 
       {/* Fields card */}
-      <div className="card stagger-2 p-6 space-y-5 dark:border-slate-700 dark:bg-slate-900">
+      <div className="card stagger-2 p-4 sm:p-6 space-y-5 dark:border-slate-700 dark:bg-slate-900">
         {resource.name === "files" && mode === "create" && (
           <label className="block space-y-1.5">
             <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Upload file</span>
@@ -417,7 +418,7 @@ export function ResourceForm({ resource, mode, recordId, initialData }: Props) {
       </div>
 
       {/* Actions */}
-      <div className="flex items-center justify-between stagger-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 stagger-3">
         <Link href={`/resources/${resource.name}`} className="btn-ghost">
           Cancel
         </Link>
