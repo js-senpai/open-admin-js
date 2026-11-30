@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -18,6 +18,7 @@ import type { ResourceMeta } from "../lib/api";
 import { api } from "../lib/api";
 import { buildFormPayload, normalizeValue } from "../lib/resource-form-payload";
 import { ResourceFilters } from "./resource-filters";
+import { pageRecordIds, parseBulkResult, canonicalReorder, moveRecord, type BulkResult } from "../lib/resource-table-actions";
 import { PAGE_SIZES, maxReachablePage, pageWindow, type ResourceFilter } from "../lib/resource-list-query";
 import { loadColumnOrder, loadDensity, saveColumnOrder, saveDensity, type TableDensity } from "../lib/resource-table-prefs";
 
@@ -123,7 +124,13 @@ export function ResourceTable({
 
   const [columnOrder, setColumnOrder] = useState<string[]>(defaultColumnKeys);
   const [density, setDensity] = useState<TableDensity>("comfortable");
-  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [selection, setSelection] = useState<{ rows: typeof rows; resource: string; ids: Set<string> } | null>(null);
+  const pageIds = useMemo(() => pageRecordIds(rows), [rows]);
+  const selected = selection?.rows === rows && selection.resource === resource.name ? selection.ids : new Set<string>();
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  const [bulkResult, setBulkResult] = useState<BulkResult | null>(null);
+  const [tableAlert, setTableAlert] = useState<string | null>(null);
+  const [blockedRows, setBlockedRows] = useState<typeof rows | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [inlineBusy, setInlineBusy] = useState<string | null>(null);
   const [tableMessage, setTableMessage] = useState<string | null>(null);
@@ -139,10 +146,11 @@ export function ResourceTable({
   const [editingRows, setEditingRows] = useState<typeof rows | null>(null);
   const editingCurrent = editingRows === rows && !loading && !error ? editing : null;
   const busy = Boolean(inlineBusy || bulkBusy || reorderBusy);
-  const actionsDisabled = busy || loading || Boolean(error);
+  const actionsDisabled = busy || loading || Boolean(error) || blockedRows === rows;
 
-  const listReorderEnabled =
-    resource.fields.order?.type === "number" && canInlineEdit(resource.fields.order, canUpdate) && !search.trim() && !filters.length && sort?.field === "order" && sort.dir === "asc";
+  const reorderConfigured = resource.fields.order?.type === "number" && canInlineEdit(resource.fields.order, canUpdate) && !search.trim() && !filters.length && sort?.field === "order" && sort.dir === "asc";
+  const reorderPage = reorderConfigured ? canonicalReorder(rows, pagination) : null;
+  const listReorderEnabled = Boolean(reorderPage);
   const bulkEnabled =
     Boolean(resource.permissions.delete) || Boolean(resource.actions && Object.keys(resource.actions).length > 0);
 
@@ -152,7 +160,7 @@ export function ResourceTable({
   }, [resource.name, defaultColumnKeys]);
 
   useEffect(() => {
-    setSelected(new Set());
+    setSelection(null);
     setEditing(null);
     setInlineError(null);
     setDragRowId(null);
@@ -165,6 +173,10 @@ export function ResourceTable({
     const buttons = tableRef.current?.querySelectorAll<HTMLButtonElement>("button[data-edit-key]");
     Array.from(buttons ?? []).find(button => button.dataset.editKey === key)?.focus();
   }, [editingCurrent, busy, loading]);
+
+  useEffect(() => {
+    if (selectAllRef.current) selectAllRef.current.indeterminate = selected.size > 0 && selected.size < pageIds.length;
+  }, [selected.size, pageIds.length, bulkEnabled]);
 
   const fields = useMemo(() => {
     const map = new Map(listFieldEntries);
@@ -194,83 +206,79 @@ export function ResourceTable({
   }
 
   function toggleSelect(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+    if (mutationRef.current || actionsDisabled || editingCurrent || !pageIds.includes(id)) return;
+    setSelection(previous => {
+      const next = new Set(previous?.rows === rows && previous.resource === resource.name ? previous.ids : []);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return { rows, resource: resource.name, ids: next };
     });
   }
 
   function toggleSelectAllOnPage() {
-    const pageIds = rows.map((r) => String(r.id)).filter(Boolean);
-    const allOn = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
-    setSelected(() => {
-      if (allOn) return new Set();
-      return new Set(pageIds);
-    });
+    if (mutationRef.current || actionsDisabled || editingCurrent) return;
+    setSelection({ rows, resource: resource.name, ids: new Set(pageIds.every(id => selected.has(id)) ? [] : pageIds) });
   }
 
-  const persistReorder = useCallback(
-    async (orderedIds: string[]) => {
-      if (mutationRef.current || loading || error || editingCurrent) return;
-      mutationRef.current = true;
-      setReorderBusy(true);
-      const base =
-        pagination && pagination.limit ? Math.max(0, (pagination.page - 1) * pagination.limit) : 0;
-      try {
-        await api(`/admin/resources/${resource.name}/reorder`, {
-          method: "POST",
-          body: JSON.stringify({ ids: orderedIds, baseIndex: base })
-        });
-        setTableMessage(null);
-        await onRefresh?.();
-      } catch (e) {
-        setTableMessage(e instanceof Error ? e.message : "Reorder failed");
-      } finally { mutationRef.current = false; setReorderBusy(false); }
-    },
-    [resource.name, pagination, onRefresh, loading, error, editingCurrent]
-  );
+  async function refreshAfterMutation() {
+    if (!onRefresh) return;
+    try { await onRefresh(); }
+    catch { setTableAlert(previous => (previous ? previous + " " : "") + "Could not refresh records. Refresh the list before taking another action."); }
+  }
 
-  const onRowDragStart = (id: string) => { if (!actionsDisabled && !editingCurrent) setDragRowId(id); };
+  async function persistReorder(fromId: string, toId: string) {
+    if (!reorderPage || mutationRef.current || actionsDisabled || editingCurrent) return;
+    const ids = moveRecord(reorderPage.ids, fromId, toId);
+    if (!ids) return;
+    mutationRef.current = true;
+    setReorderBusy(true);
+    setTableMessage(null);
+    setTableAlert(null);
+    setBulkResult(null);
+    setSelection(null);
+    setBlockedRows(rows);
+    try {
+      const result = await api<{ok: true}>("/admin/resources/" + encodeURIComponent(resource.name) + "/reorder", {
+        method: "POST", body: JSON.stringify({ ids, baseIndex: reorderPage.baseIndex })
+      });
+      if (result?.ok !== true) throw Error("Invalid reorder response");
+      setTableMessage("Record order updated.");
+    } catch {
+      setTableAlert("Reorder outcome is unknown. Review the refreshed order before taking another action.");
+    } finally {
+      await refreshAfterMutation();
+      mutationRef.current = false;
+      setReorderBusy(false);
+    }
+  }
+
+  const onRowDragStart = (id: string) => { if (!actionsDisabled && !editingCurrent && reorderPage?.ids.includes(id)) setDragRowId(id); };
   const onRowDragEnd = () => setDragRowId(null);
-
   const onRowDrop = (targetId: string) => {
-    if (!listReorderEnabled || actionsDisabled || editingCurrent || !dragRowId || dragRowId === targetId) return;
-    const ids = rows.map((r) => String(r.id));
-    const from = ids.indexOf(dragRowId);
-    const to = ids.indexOf(targetId);
-    if (from < 0 || to < 0) return;
-    const next = [...rows];
-    const removed = next.splice(from, 1);
-    const moved = removed[0];
-    if (moved === undefined) return;
-    next.splice(to, 0, moved);
-    void persistReorder(next.map((r) => String(r.id)));
+    const source = dragRowId;
     setDragRowId(null);
+    if (source) void persistReorder(source, targetId);
   };
 
   const runBulkAction = async (action: string) => {
-    const ids = [...selected];
-    if (!ids.length || mutationRef.current || loading || error || editingCurrent) return;
+    const ids = pageIds.filter(id => selected.has(id));
+    const allowed = action === "delete" ? Boolean(resource.permissions.delete) : Object.hasOwn(resource.actions ?? {}, action);
+    if (!allowed || !ids.length || mutationRef.current || actionsDisabled || editingCurrent) return;
     mutationRef.current = true;
     setBulkBusy(true);
+    setSelection(null);
+    setBlockedRows(rows);
     setTableMessage(null);
+    setTableAlert(null);
+    setBulkResult(null);
     try {
-      const res = await api<{ ok: number; failures: { id: string; message: string }[] }>(`/admin/resources/${resource.name}/bulk`, {
-        method: "POST",
-        body: JSON.stringify({ action, ids })
+      const response = await api<unknown>("/admin/resources/" + encodeURIComponent(resource.name) + "/bulk", {
+        method: "POST", body: JSON.stringify({ action, ids })
       });
-      if (res.failures?.length) {
-        setTableMessage(`${res.ok} ok, ${res.failures.length} failed: ${res.failures[0]?.message ?? ""}`);
-      } else {
-        setTableMessage(`Applied to ${res.ok} record(s).`);
-      }
-      setSelected(new Set());
-      await onRefresh?.();
-    } catch (e) {
-      setTableMessage(e instanceof Error ? e.message : "Bulk action failed");
+      setBulkResult(parseBulkResult(ids, response));
+    } catch {
+      setTableAlert("Bulk action outcome is unknown. Review refreshed records before choosing another action. No automatic retry was sent.");
     } finally {
+      await refreshAfterMutation();
       mutationRef.current = false;
       setBulkBusy(false);
     }
@@ -283,7 +291,7 @@ export function ResourceTable({
   }
 
   const saveInline = async (rowId: string, fieldName: string, raw: string, field: ResourceMeta["fields"][string]) => {
-    if (mutationRef.current || !editingCurrent || editingCurrent.rowId !== rowId || editingCurrent.field !== fieldName ||
+    if (mutationRef.current || actionsDisabled || !editingCurrent || editingCurrent.rowId !== rowId || editingCurrent.field !== fieldName ||
         !canInlineEdit(field, canUpdate)) return;
     const row = rows.find(item => String(item.id ?? "") === rowId);
     if (!row) return;
@@ -406,14 +414,14 @@ export function ResourceTable({
             </button>
           )}
           {resource.actions &&
-            Object.entries(resource.actions).map(([key, action]) => (
+            Object.entries(resource.actions).filter(([key]) => key !== "delete").map(([key, action]) => (
               <button
                 key={key}
                 type="button"
                 disabled={actionsDisabled || Boolean(editingCurrent)}
                 className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
                 onClick={() => {
-                  if (action.confirm && typeof window !== "undefined" && !window.confirm(`Run “${action.label}” on ${selected.size} row(s)?`)) {
+                  if ((action.confirm || action.variant === "destructive") && typeof window !== "undefined" && !window.confirm(`Run “${action.label}” on ${selected.size} row(s)?`)) {
                     return;
                   }
                   void runBulkAction(key);
@@ -422,15 +430,23 @@ export function ResourceTable({
                 {action.label}
               </button>
             ))}
+          <button type="button" className="btn-ghost text-xs" disabled={busy} onClick={() => setSelection(null)}>Clear selection</button>
         </div>
       )}
 
       {onFiltersChange && <ResourceFilters key={resource.name} resource={resource} filters={filters} disabled={busy} onChange={next => { if (!mutationRef.current) onFiltersChange(next); }} />}
 
       {onRefresh && !error && (
-        <button type="button" disabled={actionsDisabled} className="btn-ghost" onClick={() => { if (!mutationRef.current) void onRefresh(); }}>Refresh records</button>
+        <button type="button" disabled={busy || loading} className="btn-ghost" onClick={() => { if (!mutationRef.current) void onRefresh(); }}>Refresh records</button>
       )}
 
+      {blockedRows === rows && !busy && !loading && !error && <p role="status" className="text-xs text-slate-500">Refresh records before taking another action on this list.</p>}
+      {reorderConfigured && !reorderPage && !loading && !error && rows.length > 1 && <p className="text-xs text-slate-500">Reordering requires a complete page with consecutive order values. Check the order values or change the page size.</p>}
+      {tableAlert && <div role="alert" className="rounded-xl border border-red-200 p-3 text-sm text-red-700 dark:text-red-300">{tableAlert}</div>}
+      {bulkResult && <div className="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"><div role="status">{bulkResult.ok} succeeded, {bulkResult.failures.length} failed</div>
+        {bulkResult.failures.length > 0 && <ul aria-label="Failed records" className="mt-2 max-h-48 overflow-y-auto break-all text-xs">{bulkResult.failures.map(failure => <li key={failure.id}>{failure.id}: {failure.message}</li>)}</ul>}
+        <button type="button" className="btn-ghost mt-2 text-xs" onClick={() => setBulkResult(null)}>Dismiss result</button>
+      </div>}
       {tableMessage && (
         <div role="status" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">
           {tableMessage}
@@ -458,8 +474,9 @@ export function ResourceTable({
                     <input
                       type="checkbox"
                       className="rounded border-slate-300"
-                      checked={rows.length > 0 && rows.every((r) => selected.has(String(r.id)))}
-                      disabled={actionsDisabled || Boolean(editingCurrent)}
+                      ref={selectAllRef}
+                      checked={pageIds.length > 0 && pageIds.every(id => selected.has(id))}
+                      disabled={actionsDisabled || Boolean(editingCurrent) || !pageIds.length}
                       onChange={toggleSelectAllOnPage}
                       aria-label="Select all on this page"
                     />
@@ -506,40 +523,39 @@ export function ResourceTable({
                 <tr><td colSpan={fields.length + extraCols} className="px-4 py-8 text-center text-sm text-slate-500">Records unavailable</td></tr>
               ) : rows.length > 0 ? (
                 rows.map((row, index) => {
-                  const rowId = String(row.id ?? index);
+                  const rowId = typeof row.id === "string" ? row.id : "";
+                  const actionable = pageIds.includes(rowId);
                   return (
                     <tr
-                      key={rowId}
+                      key={actionable ? "id:" + rowId : "invalid:" + index}
                       className={`group transition-colors hover:bg-lime-50/30 dark:hover:bg-slate-800/50 ${dragRowId === rowId ? "opacity-70" : ""}`}
                       onDragOver={(e) => listReorderEnabled && e.preventDefault()}
                       onDrop={() => onRowDrop(rowId)}
                     >
                       {listReorderEnabled && (
-                        <td
-                          className={`${padClass} w-8 cursor-grab text-slate-400`}
-                          draggable={!actionsDisabled && !editingCurrent}
-                          onDragStart={() => onRowDragStart(rowId)}
-                          onDragEnd={() => onRowDragEnd()}
-                          title="Drag to reorder"
-                        >
-                          <GripVertical className="h-4 w-4" />
+                        <td className={`${padClass} w-8 text-slate-400`}>
+                          <div className="flex items-center gap-1">
+                            <span className="cursor-grab" draggable={!actionsDisabled && !editingCurrent} onDragStart={() => onRowDragStart(rowId)} onDragEnd={onRowDragEnd} title="Drag to reorder"><GripVertical className="h-4 w-4" /></span>
+                            <button type="button" className="btn-ghost p-1" aria-label={"Move " + rowId + " up"} disabled={actionsDisabled || Boolean(editingCurrent) || index===0} onClick={() => { const target = reorderPage?.ids[index-1]; if (target) void persistReorder(rowId,target); }}><ArrowUp className="h-3.5 w-3.5" /></button>
+                            <button type="button" className="btn-ghost p-1" aria-label={"Move " + rowId + " down"} disabled={actionsDisabled || Boolean(editingCurrent) || index===rows.length-1} onClick={() => { const target = reorderPage?.ids[index+1]; if (target) void persistReorder(rowId,target); }}><ArrowDown className="h-3.5 w-3.5" /></button>
+                          </div>
                         </td>
                       )}
                       {bulkEnabled && (
                         <td className={padClass}>
-                          <input
+                          {actionable && <input
                             type="checkbox"
                             className="rounded border-slate-300"
                             checked={selected.has(rowId)}
                             disabled={actionsDisabled || Boolean(editingCurrent)}
                             onChange={() => toggleSelect(rowId)}
                             aria-label={`Select row ${rowId}`}
-                          />
+                          />}
                         </td>
                       )}
                       {fields.map(([name, field]) => {
                         const key = JSON.stringify([rowId, name]);
-                        const editable = canInlineEdit(field, canUpdate) && typeof row.id === "string" && Boolean(row.id);
+                        const editable = canInlineEdit(field, canUpdate) && actionable;
                         const current = editable && editingCurrent?.rowId === rowId && editingCurrent.field === name ? editingCurrent : null;
                         const cellEdit = () => {
                           if (!editable || mutationRef.current || actionsDisabled || editingCurrent) return;
@@ -592,12 +608,12 @@ export function ResourceTable({
                         );
                       })}
                       <td className={`${padClass} text-right`}>
-                        <Link
-                          href={`/resources/${resource.name}/${rowId}`}
+                        {actionable && <Link
+                          href={`/resources/${encodeURIComponent(resource.name)}/${encodeURIComponent(rowId)}`}
                           className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 transition-all hover:bg-[#e6f6d4] hover:text-[#426b1d] dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
                         >
                           Open
-                        </Link>
+                        </Link>}
                       </td>
                     </tr>
                   );

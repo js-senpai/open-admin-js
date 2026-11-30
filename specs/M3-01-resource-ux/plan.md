@@ -10,3 +10,5 @@
 6. Explicit inline save with synchronous shared mutation guard, field validation, focus restoration and no blur write. Scope list reads by resource/query/revision, debounce bounded search and expose read failure/retry.
 
 7. Typed filter controls using server bracket query grammar, bounded AND filters, page sizes and offset-safe navigation. Reset page atomically on filters/size and recover strictly lower pages after concurrent removal.
+
+8. Constrain selection and bulk results to the current snapshot, report partial/unknown outcomes, refresh without replay, and share strict canonical page reorder validation between drag and native movement controls.

@@ -2,6 +2,8 @@
 
 ## Unreleased (RC2 candidate)
 
+- Admin tables: page-scoped bulk selection, destructive confirmation, per-record result reporting, refresh after ambiguous mutations, and native up/down or drag reorder on verified contiguous pages.
+
 - Admin tables: typed server-side filters, explicit apply/remove/reset, page sizes, bounded page navigation and recovery after record removal. Row reorder is unavailable on filtered/search/non-order views.
 
 - Admin resource tables: explicit keyboard/button inline saves with validation and single-flight protection, sensitive column filtering, bounded debounced list search, stale response cancellation and explicit read retry.
