@@ -230,11 +230,13 @@ try {
   }
   async function waitForList(text) { await visible(page.getByText(text,{exact:true})); }
   async function confirmOnce(button, acceptDialog) {
+    let seen = false;
     const listener = async dialog => {
-      if (acceptDialog) await dialog.accept(); else await dialog.dismiss();
+      seen = dialog.type() === "confirm";
+      if (acceptDialog && seen) await dialog.accept(); else await dialog.dismiss();
     };
     page.once("dialog",listener);
-    try { await button.click(); } finally { page.off("dialog",listener); }
+    try { await button.click(); assert(seen,"Expected a native confirmation"); } finally { page.off("dialog",listener); }
   }
   try {
     // Existing seed is deliberately empty: never normalize or reorder someone else's categories.
@@ -271,13 +273,21 @@ try {
     await noOverflow("Detail");
     await page.setViewportSize({width:1440,height:900});
     await capture("m3-detail-desktop.png");
+    await page.getByRole("link",{name:"Edit",exact:true}).click();
+    await visible(page.getByRole("heading",{name:"Edit Posts"}));
+    await page.getByLabel("Content",{exact:true}).fill("Synthetic browser QA content");
+    await page.getByRole("button",{name:"Save changes"}).click();
+    await page.waitForURL(url=>url.pathname==="/resources/posts/"+created.id);
+    await visible(page.getByText("Synthetic browser QA content",{exact:true}));
+    assert.equal((await fixtureDb.post.findUniqueOrThrow({where:{id:created.id}})).content,"Synthetic browser QA content");
 
     // 21 synthetic posts yield two pages without changing server limits.
+    const viewerOwner = await fixtureDb.user.findUniqueOrThrow({where:{email:viewerEmail}});
     await fixtureDb.post.createMany({data:Array.from({length:21},(_,i)=>({
       title:fixturePrefix+"-row-"+String(i).padStart(2,"0"),
       slug:fixturePrefix+"-row-"+String(i).padStart(2,"0"),
       status:i%2===0?"draft":"published",
-      categoryId:secondCategory.id
+      categoryId:secondCategory.id, authorId:viewerOwner.id
     }))});
     await page.goto(admin+"/resources/posts");
     await waitForList("1–20 of 22 records · Page 1 of 2");
@@ -290,6 +300,7 @@ try {
     await sortButton.press("Enter");
     await page.waitForFunction(()=>document.querySelector("th[aria-sort=ascending]")?.textContent?.includes("Title"));
     await waitForList("1–22 of 22 records · Page 1 of 1");
+    await page.waitForFunction(name=>document.querySelector("table tbody tr:first-child")?.textContent?.includes(name),title,{timeout:15000});
     await page.getByRole("button",{name:"Filters",exact:true}).click();
     await page.getByLabel("Filter field").selectOption("status");
     await page.getByLabel("Filter value").selectOption("published");
@@ -371,6 +382,8 @@ try {
     await viewerPage.goto(admin+"/resources/posts");
     await visible(viewerPage.getByRole("heading",{name:"Posts",exact:true}));
     await visible(viewerPage.getByRole("region",{name:"Posts",exact:true}));
+    await viewerPage.waitForFunction(email=>document.querySelector('a[aria-label="Account"]')?.getAttribute("title")===email,viewerEmail,{timeout:15000});
+    await visible(viewerPage.getByText("1–20 of 21 records · Page 1 of 2",{exact:true}));
     await absent(viewerPage.getByRole("link",{name:"Create Posts"}));
     await absent(viewerPage.getByRole("checkbox",{name:"Select all on this page"}));
     await viewerPage.goto(admin+"/resources/posts/create");
@@ -381,9 +394,9 @@ try {
     await absent(viewerPage.getByRole("button",{name:"Save changes"}));
     console.log("M3 installed browser journey: form/relation, inline save/cancel, paging/filter, retry, bulk and reorder, viewer grants and mobile geometry passed");
   } finally {
-    if(viewerContext) await viewerContext.close();
-    try { await fixtureDb.post.deleteMany({where:{slug:{startsWith:fixturePrefix+"-"}}}); await fixtureDb.category.deleteMany({where:{slug:{in:[categoryA,categoryB]}}}); }
-    finally { await fixtureDb.$disconnect(); }
+    try { if(viewerContext) await viewerContext.close(); }
+    finally { try { await fixtureDb.post.deleteMany({where:{slug:{startsWith:fixturePrefix+"-"}}}); await fixtureDb.category.deleteMany({where:{slug:{in:[categoryA,categoryB]}}}); }
+    finally { await fixtureDb.$disconnect(); } }
   }
 
   // Stop page activity before deliberately removing only the access cookie.
