@@ -80,7 +80,9 @@
       "tests": [
         "apps/admin/lib/resource-access.test.mjs",
         "apps/admin/components/resource-access.test.tsx",
-        "apps/admin/components/resource-edit-route.test.tsx"
+        "apps/admin/components/resource-edit-route.test.tsx",
+        "apps/admin/components/resource-list-route.test.tsx",
+        "apps/admin/components/resource-detail-route.test.tsx"
       ]
     },
     {

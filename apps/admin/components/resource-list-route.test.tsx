@@ -6,14 +6,15 @@ import ResourcePage from "../app/resources/[resource]/page";
 import { api, type ResourceMeta } from "../lib/api";
 import { ResourceAccessContext } from "./resource-access-context";
 import type { ResourceFilter } from "../lib/resource-list-query";
+const grants = vi.hoisted(() => ({value:["*"]}));
 const params = vi.hoisted(() => ({ resource: "posts" }));
 vi.mock("next/navigation", () => ({ useParams: () => params }));
-vi.mock("./app-shell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <ResourceAccessContext.Provider value={{grants:["*"],loading:false}}>{children}</ResourceAccessContext.Provider> }));
-vi.mock("./resource-table", () => ({ ResourceTable: (props: { rows: Record<string, unknown>[]; search: string; loading: boolean; error?: string; onSearchChange: (value: string) => void; onPageChange: (page: number) => void; onRefresh: () => void; onFiltersChange: (filters: ResourceFilter[]) => void; onPageSizeChange: (size: number) => void }) => <div><input aria-label="Search" value={props.search} onChange={e => props.onSearchChange(e.target.value)} /><button onClick={() => props.onPageChange(2)}>Page 2</button><button onClick={props.onRefresh}>Refresh</button><button onClick={() => props.onFiltersChange([{field:"title",op:"contains",value:"A&B"}])}>Apply filter</button><button onClick={() => props.onPageSizeChange(50)}>Size 50</button><div data-testid="rows">{props.rows.map(row => String(row.title)).join(",")}</div><div data-testid="loading">{String(props.loading)}</div>{props.error}</div> }));
+vi.mock("./app-shell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <ResourceAccessContext.Provider value={{grants:grants.value,loading:false}}>{children}</ResourceAccessContext.Provider> }));
+vi.mock("./resource-table", () => ({ ResourceTable: (props: { resource: ResourceMeta; rows: Record<string, unknown>[]; search: string; loading: boolean; error?: string; onSearchChange: (value: string) => void; onPageChange: (page: number) => void; onRefresh: () => void; onFiltersChange: (filters: ResourceFilter[]) => void; onPageSizeChange: (size: number) => void }) => <div><input aria-label="Search" value={props.search} onChange={e => props.onSearchChange(e.target.value)} /><button onClick={() => props.onPageChange(2)}>Page 2</button><button onClick={props.onRefresh}>Refresh</button><button onClick={() => props.onFiltersChange([{field:"title",op:"contains",value:"A&B"}])}>Apply filter</button><button onClick={() => props.onPageSizeChange(50)}>Size 50</button><div data-testid="grants">{Object.keys(props.resource.permissions).join(",")}</div><div data-testid="rows">{props.rows.map(row => String(row.title)).join(",")}</div><div data-testid="loading">{String(props.loading)}</div>{props.error}</div> }));
 vi.mock("../lib/api", () => ({ api: vi.fn() }));
 const meta: ResourceMeta = { name: "posts", label: "Posts", fields: {title:{type:"text",filterable:true}}, permissions: {} };
 const result = (title: string, page = 1) => ({ data: [{ id: title, title }], meta: { page, limit: 20, total: 40, pages: 2 } });
-afterEach(() => { cleanup(); vi.resetAllMocks(); params.resource = "posts"; });
+afterEach(() => { cleanup(); vi.resetAllMocks(); params.resource = "posts"; grants.value=["*"]; });
 it("waits for metadata and discards superseded list responses, resets page atomically", async () => {
   let late!: (value: unknown) => void;
   vi.mocked(api).mockResolvedValueOnce([meta]).mockResolvedValueOnce(result("first")).mockImplementationOnce(() => new Promise(resolve => { late = resolve; })).mockResolvedValueOnce(result("fresh"));
@@ -84,4 +85,12 @@ it("recovers once when the requested page no longer exists",async()=>{
   await waitFor(()=>expect(view.getByTestId("rows").textContent).toBe("last"));
   expect(api).toHaveBeenCalledTimes(4);
   expect(vi.mocked(api).mock.calls[3]?.[0]).toContain("page=1&limit=20");
+});
+
+it("passes only effective session grants to the resource table",async()=>{
+ grants.value=["posts.read"];
+ vi.mocked(api).mockResolvedValueOnce([{...meta,permissions:{read:"posts.read",update:"posts.update",delete:"posts.delete",create:"posts.create"}}]).mockResolvedValueOnce(result("first"));
+ const view=render(<ResourcePage/>);
+ await waitFor(()=>expect(view.getByTestId("rows").textContent).toBe("first"));
+ expect(view.getByTestId("grants").textContent).toBe("read");
 });
