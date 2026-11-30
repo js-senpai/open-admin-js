@@ -1,0 +1,30 @@
+{
+  "id": "M3-02",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/admin/components/app-shell.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/admin/components/app-shell.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/admin/components/app-shell.test.tsx",
+        "apps/admin/lib/workspace-search.test.mjs"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "scripts/installed-smoke.mjs"
+      ]
+    }
+  ]
+}
