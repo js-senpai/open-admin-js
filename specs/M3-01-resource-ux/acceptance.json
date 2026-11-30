@@ -44,6 +44,22 @@
         "apps/admin/components/resource-list-route.test.tsx",
         "apps/admin/app/resources/[resource]/page.tsx"
       ]
+    },
+    {
+      "id": "AC-07",
+      "tests": [
+        "apps/admin/lib/resource-list-query.test.mjs",
+        "apps/admin/components/resource-filters.test.tsx",
+        "apps/admin/components/resource-list-route.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-08",
+      "tests": [
+        "apps/admin/lib/resource-list-query.test.mjs",
+        "apps/admin/components/resource-list-route.test.tsx",
+        "apps/admin/components/resource-table.test.tsx"
+      ]
     }
   ]
 }
