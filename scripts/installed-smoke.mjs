@@ -210,6 +210,182 @@ try {
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:join(out,"resources-mobile.png"),fullPage:true});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 1),"Mobile page overflows");
+
+  // M3-01: use the same installed app/browser and disposable database, not mocks.
+  // The only injected network failure is a single list GET; subsequent retry is real.
+  const fixturePrefix = "m3-" + randomBytes(8).toString("hex");
+  const categoryA = fixturePrefix + "-a";
+  const categoryB = fixturePrefix + "-b";
+  const title = fixturePrefix + "-created";
+  const changedTitle = fixturePrefix + "-edited";
+  const fixtureDb = new PrismaClient({datasourceUrl:process.env.DATABASE_URL||env.DATABASE_URL});
+  let viewerContext;
+  async function visible(locator) { await locator.waitFor({state:"visible",timeout:15000}); }
+  async function absent(locator) { await locator.waitFor({state:"hidden",timeout:15000}); }
+  async function capture(name) {
+    await page.screenshot({path:join(out,name),fullPage:true,animations:"disabled",timeout:15000});
+  }
+  async function noOverflow(label) {
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),label+" overflows the mobile viewport");
+  }
+  async function waitForList(text) { await visible(page.getByText(text,{exact:true})); }
+  async function confirmOnce(button, acceptDialog) {
+    const listener = async dialog => {
+      if (acceptDialog) await dialog.accept(); else await dialog.dismiss();
+    };
+    page.once("dialog",listener);
+    try { await button.click(); } finally { page.off("dialog",listener); }
+  }
+  try {
+    // Existing seed is deliberately empty: never normalize or reorder someone else's categories.
+    assert.equal(await fixtureDb.category.count(),0,"M3 requires an empty disposable category table");
+    assert.equal(await fixtureDb.post.count(),0,"M3 requires an empty disposable post table");
+    const first = await fixtureDb.category.create({data:{name:categoryA,slug:categoryA,order:0}});
+    const secondCategory = await fixtureDb.category.create({data:{name:categoryB,slug:categoryB,order:1}});
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto(admin+"/resources/posts/create");
+    await visible(page.getByRole("heading",{name:"Create Posts"}));
+    const titleInput=page.getByLabel("Title",{exact:false});
+    await page.getByRole("button",{name:"Save changes"}).click();
+    await visible(page.getByText("Required",{exact:true}));
+    assert(await titleInput.evaluate(el=>el===document.activeElement),"Required field did not receive focus");
+    await titleInput.fill(title);
+    await page.getByLabel("Slug",{exact:true}).fill(title);
+    await page.getByLabel("Status",{exact:true}).selectOption("draft");
+    await page.getByLabel("Category",{exact:true}).click();
+    await page.getByRole("searchbox",{name:"Search Category"}).fill(categoryA);
+    await visible(page.getByRole("button",{name:categoryA,exact:true}));
+    await page.getByRole("button",{name:categoryA,exact:true}).click();
+    assert(await page.getByLabel("Category",{exact:true}).evaluate(el=>el===document.activeElement),"Relation focus was not restored");
+    await capture("m3-create-desktop.png");
+    await page.setViewportSize({width:390,height:844});
+    await noOverflow("Create form");
+    await capture("m3-create-mobile.png");
+    await page.getByRole("button",{name:"Save changes"}).click();
+    await page.waitForURL(url=>/^\/resources\/posts\/[^/]+$/.test(url.pathname)&&!url.pathname.endsWith("/create"));
+    await visible(page.getByRole("heading",{name:title,exact:true}));
+    const created = await fixtureDb.post.findUniqueOrThrow({where:{slug:title}});
+    assert.equal(created.categoryId,first.id);
+    assert.equal(created.status,"draft");
+    await capture("m3-detail-mobile.png");
+    await noOverflow("Detail");
+    await page.setViewportSize({width:1440,height:900});
+    await capture("m3-detail-desktop.png");
+
+    // 21 synthetic posts yield two pages without changing server limits.
+    await fixtureDb.post.createMany({data:Array.from({length:21},(_,i)=>({
+      title:fixturePrefix+"-row-"+String(i).padStart(2,"0"),
+      slug:fixturePrefix+"-row-"+String(i).padStart(2,"0"),
+      status:i%2===0?"draft":"published",
+      categoryId:secondCategory.id
+    }))});
+    await page.goto(admin+"/resources/posts");
+    await waitForList("1–20 of 22 records · Page 1 of 2");
+    await page.getByRole("button",{name:"Next page"}).click();
+    await waitForList("21–22 of 22 records · Page 2 of 2");
+    await page.getByLabel("Rows per page").selectOption("50");
+    await waitForList("1–22 of 22 records · Page 1 of 1");
+    const sortButton=page.getByRole("button",{name:"Sort by Title"});
+    await sortButton.focus();
+    await sortButton.press("Enter");
+    await page.waitForFunction(()=>document.querySelector("th[aria-sort=ascending]")?.textContent?.includes("Title"));
+    await waitForList("1–22 of 22 records · Page 1 of 1");
+    await page.getByRole("button",{name:"Filters",exact:true}).click();
+    await page.getByLabel("Filter field").selectOption("status");
+    await page.getByLabel("Filter value").selectOption("published");
+    await page.getByRole("button",{name:"Apply filter"}).click();
+    await waitForList("1–10 of 10 records · Page 1 of 1");
+    await capture("m3-filtered-desktop.png");
+    await page.getByRole("button",{name:"Clear filters"}).click();
+    await waitForList("1–22 of 22 records · Page 1 of 1");
+
+    const search=page.getByRole("searchbox",{name:"Search records"});
+    await search.fill(title);
+    await waitForList("1–1 of 1 records · Page 1 of 1");
+    const editorTrigger=page.getByRole("button",{name:"Edit title for "+created.id,exact:true});
+    await editorTrigger.click();
+    await page.getByLabel("Edit title",{exact:true}).fill(changedTitle);
+    await page.getByLabel("Edit title",{exact:true}).press("Escape");
+    await visible(editorTrigger);
+    assert.equal((await fixtureDb.post.findUniqueOrThrow({where:{id:created.id}})).title,title);
+    assert(await editorTrigger.evaluate(el=>el===document.activeElement),"Inline cancel did not restore focus");
+    await editorTrigger.click();
+    await page.getByLabel("Edit title",{exact:true}).fill(changedTitle);
+    await search.click();
+    assert.equal((await fixtureDb.post.findUniqueOrThrow({where:{id:created.id}})).title,title,"Blur wrote an unsaved value");
+    await page.getByLabel("Edit title",{exact:true}).press("Enter");
+    await visible(page.getByText("No records found",{exact:true}));
+    assert.equal((await fixtureDb.post.findUniqueOrThrow({where:{id:created.id}})).title,changedTitle);
+    await search.fill(changedTitle);
+    await waitForList("1–1 of 1 records · Page 1 of 1");
+
+    // Only fail one read; no mutation interception and no fake successful responses.
+    let injected=0;
+    const listPattern=/\/api\/backend\/admin\/resources\/posts\?/;
+    const failRead=async route=>{
+      if(route.request().method()==="GET" && injected===0){injected++;await route.abort("failed");}
+      else await route.continue();
+    };
+    await page.route(listPattern,failRead);
+    try {
+      await page.getByRole("button",{name:"Refresh records"}).click();
+      await visible(page.getByRole("button",{name:"Retry",exact:true}));
+      assert.equal(injected,1);
+    } finally { await page.unroute(listPattern,failRead); }
+    await page.getByRole("button",{name:"Retry",exact:true}).click();
+    await waitForList("1–1 of 1 records · Page 1 of 1");
+    await page.getByLabel("Select all on this page").check();
+    await confirmOnce(page.getByRole("button",{name:"Publish",exact:true}),true);
+    await waitForList("1 succeeded, 0 failed");
+    assert.equal((await fixtureDb.post.findUniqueOrThrow({where:{id:created.id}})).status,"published");
+    await waitForList("1–1 of 1 records · Page 1 of 1");
+    await page.getByLabel("Select all on this page").check();
+    await confirmOnce(page.getByRole("button",{name:"Delete",exact:true}),false);
+    assert(await fixtureDb.post.findUnique({where:{id:created.id}}),"Canceled delete removed the record");
+    await confirmOnce(page.getByRole("button",{name:"Delete",exact:true}),true);
+    await visible(page.getByText("No records found",{exact:true}));
+    assert.equal(await fixtureDb.post.findUnique({where:{id:created.id}}),null);
+
+    await page.goto(admin+"/resources/categories");
+    await visible(page.getByRole("button",{name:"Move "+secondCategory.id+" up"}));
+    await page.getByRole("button",{name:"Move "+secondCategory.id+" up"}).press("Enter");
+    await visible(page.getByText("Record order updated.",{exact:true}));
+    await page.waitForFunction(name=>document.querySelector("table tbody tr:first-child")?.textContent?.includes(name),categoryB,{timeout:15000});
+    assert.equal((await fixtureDb.category.findUniqueOrThrow({where:{id:secondCategory.id}})).order,0);
+    assert.equal((await fixtureDb.category.findUniqueOrThrow({where:{id:first.id}})).order,1);
+
+    await page.goto(admin+"/resources/posts");
+    await waitForList("1–20 of 21 records · Page 1 of 2");
+    await capture("m3-table-desktop.png");
+    await page.setViewportSize({width:390,height:844});
+    await noOverflow("Populated table");
+    await capture("m3-table-mobile.png");
+    // A distinct browser context uses a real read-only login, not injected permissions.
+    viewerContext=await browser.newContext({viewport:{width:390,height:844}});
+    const viewerPage=await viewerContext.newPage();
+    await viewerPage.goto(admin+"/login");
+    await viewerPage.locator('input[type="email"]').fill(viewerEmail);
+    await viewerPage.locator('input[type="password"]').fill(viewerPassword);
+    await viewerPage.locator('button[type="submit"]').click();
+    await viewerPage.waitForURL(url=>!url.pathname.startsWith("/login"),{timeout:30000});
+    await viewerPage.goto(admin+"/resources/posts");
+    await visible(viewerPage.getByRole("heading",{name:"Posts",exact:true}));
+    await visible(viewerPage.getByRole("region",{name:"Posts",exact:true}));
+    await absent(viewerPage.getByRole("link",{name:"Create Posts"}));
+    await absent(viewerPage.getByRole("checkbox",{name:"Select all on this page"}));
+    await viewerPage.goto(admin+"/resources/posts/create");
+    await visible(viewerPage.getByText("You do not have permission to create this resource.",{exact:true}));
+    await absent(viewerPage.getByRole("button",{name:"Save changes"}));
+    await viewerPage.goto(admin+"/resources/posts/"+encodeURIComponent((await fixtureDb.post.findFirstOrThrow({where:{slug:{startsWith:fixturePrefix+"-row-"}}})).id)+"/edit");
+    await visible(viewerPage.getByText("You do not have permission to edit this resource.",{exact:true}));
+    await absent(viewerPage.getByRole("button",{name:"Save changes"}));
+    console.log("M3 installed browser journey: form/relation, inline save/cancel, paging/filter, retry, bulk and reorder, viewer grants and mobile geometry passed");
+  } finally {
+    if(viewerContext) await viewerContext.close();
+    try { await fixtureDb.post.deleteMany({where:{slug:{startsWith:fixturePrefix+"-"}}}); await fixtureDb.category.deleteMany({where:{slug:{in:[categoryA,categoryB]}}}); }
+    finally { await fixtureDb.$disconnect(); }
+  }
+
   // Stop page activity before deliberately removing only the access cookie.
   await page.goto("about:blank");
   const finalCookies = await context.cookies(admin);

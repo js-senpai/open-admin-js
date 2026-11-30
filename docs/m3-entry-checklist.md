@@ -15,3 +15,5 @@ Source: recovered descriptions of OpenAdminJS-Audit-Roadmap-v1.0. See [M2 accept
 Inspect the actual admin components, route entrypoints, package scripts, scoped instructions and existing browser smoke before making changes. Characterize a small vertical slice of form and table states and permissions with failing assertions, implement, rerun, and extend installed browser coverage in existing jobs. Preserve existing public resource contract and Open Core visual direction. Use real rendered screenshots only when browser execution is available; no claim of visual acceptance from static source. Keep the unresolved M2 gates tracked independently. No M3 implementation or acceptance is asserted by this checklist.
 
 Draft development now uses [CI economy](ci-economy.md). Full installed/browser acceptance is deferred to the review checkpoint, not waived.
+
+M3-01 AC-13 extends the existing installed Playwright smoke. The populated synthetic table/form/detail and filtered screenshots are collected in existing smoke artifacts on full review runs. No acceptance without exact-head browser evidence and human inspection; draft checks do not execute installed Playwright.
