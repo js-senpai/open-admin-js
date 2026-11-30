@@ -68,7 +68,7 @@ it("discards an edit when rows change and does not show empty success on failed 
 it("blocks competing mutation and navigation controls during an inline save", async () => {
   let finish!: (value: unknown) => void;
   vi.mocked(api).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-  const view = render(<ResourceTable resource={{...resource, permissions: {update:"posts.update",delete:"posts.delete"}}} rows={rows} pagination={{page:1,limit:20,total:40,pages:2}} />);
+  const view = render(<ResourceTable resource={{...resource, permissions: {update:"posts.update",delete:"posts.delete"}}} rows={rows} pagination={{page:1,limit:20,total:40,pages:2}} onPageChange={vi.fn()} />);
   open(view);
   fireEvent.change(view.getByLabelText("Edit title"), { target: { value: "Updated" } });
   fireEvent.click(view.getByRole("button", {name:"Save"}));
@@ -77,4 +77,23 @@ it("blocks competing mutation and navigation controls during an inline save", as
   }
   await act(async () => { finish({}); });
   expect(api).toHaveBeenCalledTimes(1);
+});
+
+it("exposes page size and range for an empty result", () => {
+  const change = vi.fn();
+  const view = render(<ResourceTable resource={resource} rows={[]} pagination={{page:1,limit:20,total:0,pages:1}} pageSize={20} onPageSizeChange={change}/>);
+  expect(view.getByText("0–0 of 0 records · Page 1 of 1")).toBeTruthy();
+  expect((view.getByRole("button",{name:"Next page"}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(view.getByLabelText("Rows per page"),{target:{value:"50"}});
+  expect(change).toHaveBeenCalledWith(50);
+});
+it("does not offer row reorder on a filtered or noncanonical sort", () => {
+  const sortable: ResourceMeta = {...resource,fields:{...resource.fields, order:{type:"number",sortable:true,filterable:true}}};
+  const ordered = [{...rows[0], order: 0}];
+  const view = render(<ResourceTable resource={sortable} rows={ordered} sort={{field:"order",dir:"asc"}} />);
+  expect(view.getByTitle("Drag to reorder")).toBeTruthy();
+  view.rerender(<ResourceTable resource={sortable} rows={ordered} sort={{field:"order",dir:"asc"}} filters={[{field:"order",op:"gte",value:"0"}]} />);
+  expect(view.queryByTitle("Drag to reorder")).toBeNull();
+  view.rerender(<ResourceTable resource={sortable} rows={ordered} sort={{field:"order",dir:"desc"}} />);
+  expect(view.queryByTitle("Drag to reorder")).toBeNull();
 });

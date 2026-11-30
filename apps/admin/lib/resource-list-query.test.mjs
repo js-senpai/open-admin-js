@@ -38,6 +38,7 @@ describe("resource list query", () => {
     const filters=Object.keys(many).map(field=>({field,op:"eq",value:"x"}));
     expect(validateFilters(many,filters)).not.toBeNull();
     expect(validateFilters(fields,[{field:"title",op:"eq",value:"x".repeat(257)}])).not.toBeNull();
+    expect(validateFilters(many,Object.keys(many).slice(0,8).map(field=>({field,op:"eq",value:"я".repeat(256)})))).not.toBeNull();
     const params=new URLSearchParams({page:"1"});
     expect(()=>appendFilters(params,fields,[{field:"secret",op:"eq",value:"x"}])).toThrow();
     expect(params.toString()).toBe("page=1");

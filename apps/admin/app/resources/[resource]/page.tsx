@@ -39,8 +39,7 @@ function ResourceList({ resource }: { resource: ResourceMeta }) {
           if (!Array.isArray(data?.data) || !data.meta || !Number.isSafeInteger(data.meta.pages) || data.meta.pages < 1 || !Number.isSafeInteger(data.meta.total) || data.meta.total < 0 || data.meta.page !== query.page || data.meta.limit !== query.limit) throw Error("Invalid list response");
           const last = maxReachablePage(data.meta.pages, query.limit);
           if (query.page > last) {
-            setQuery(previous => ({ ...previous, page: last }));
-            setRevision(value => value + 1);
+            setQuery(previous => previous === query ? { ...previous, page: last } : previous);
             return;
           }
           setResult({ key, data });

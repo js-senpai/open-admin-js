@@ -631,7 +631,7 @@ export function ResourceTable({
             <div className="flex flex-wrap items-center gap-1">
               <button
                 type="button"
-                disabled={busy || pagination.page <= 1}
+                disabled={busy || !onPageChange || pagination.page <= 1}
                 onClick={() => { if (!mutationRef.current) onPageChange?.(pagination.page - 1); }}
                 className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
                 aria-label="Previous page"
@@ -643,7 +643,7 @@ export function ResourceTable({
                   <button
                     key={p}
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !onPageChange || p === pagination.page}
                     aria-current={p === pagination.page ? "page" : undefined}
                     onClick={() => { if (!mutationRef.current) onPageChange?.(p); }}
                     className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs font-semibold transition ${
@@ -658,7 +658,7 @@ export function ResourceTable({
               })}
               <button
                 type="button"
-                disabled={busy || pagination.page >= maxReachablePage(pagination.pages, pagination.limit)}
+                disabled={busy || !onPageChange || pagination.page >= maxReachablePage(pagination.pages, pagination.limit)}
                 onClick={() => { if (!mutationRef.current) onPageChange?.(pagination.page + 1); }}
                 className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
                 aria-label="Next page"
