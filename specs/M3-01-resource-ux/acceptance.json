@@ -1,0 +1,27 @@
+{
+  "id": "M3-01",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/admin/lib/resource-form-payload.test.mjs",
+        "apps/admin/components/resource-form.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/admin/components/resource-form.test.tsx",
+        "apps/admin/lib/api.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/admin/components/resource-form.test.tsx",
+        "apps/admin/app/resources/[resource]/[id]/edit/page.tsx",
+        "apps/admin/app/resources/[resource]/create/page.tsx"
+      ]
+    }
+  ]
+}

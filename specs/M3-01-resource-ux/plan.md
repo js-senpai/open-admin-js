@@ -1,0 +1,6 @@
+# Plan
+
+1. Extract pure form payload validation and characterize malformed values, omitted fields and unchanged JSON.
+2. Wire form errors, focus and single-flight submission; keep server validation authoritative.
+3. Fence create/edit read state by route identity. Add component and API tests.
+4. Verify scoped tests and installed browser flows; then table and relation follow-ups.
