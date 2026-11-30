@@ -46,3 +46,16 @@ it("aborts optional SSO discovery on unmount",()=>{
   const view=render(<LoginPage/>);const signal=f.mock.calls[0]?.[1]?.signal;
   expect(signal?.aborted).toBe(false);view.unmount();expect(signal?.aborted).toBe(true);
 });
+
+it("uses POST even before hydration and exposes SSO only when explicitly enabled",async()=>{
+  const f=fixture();f.mockResolvedValueOnce(json({enabled:true})).mockResolvedValueOnce(json({},401));
+  const view=render(<LoginPage/>);
+  const form=view.getByLabelText("Email address").closest("form")!;
+  expect(form.getAttribute("method")).toBe("post");
+  expect(form.getAttribute("action")).toBe("/api/auth/login");
+  await waitFor(()=>expect(view.getByRole("link",{name:"Sign in with SSO"}).getAttribute("href")).toBe("/api/auth/oidc/start"));
+  submit(view);
+  await waitFor(()=>expect(view.getByRole("alert").textContent).toContain("Invalid email or password"));
+  expect((view.getByLabelText("Password") as HTMLInputElement).value).toBe("");
+  expect((view.getByLabelText("Email address") as HTMLInputElement).value).toBe("fixture@example.test");
+});
