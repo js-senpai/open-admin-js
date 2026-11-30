@@ -4,3 +4,5 @@
 2. Wire form errors, focus and single-flight submission; keep server validation authoritative.
 3. Fence create/edit read state by route identity. Add component and API tests.
 4. Verify scoped tests and installed browser flows; then table and relation follow-ups.
+
+5. Fix previous CI's erased field type; implement bounded relation reads, stale-result fencing and accessible popover controls.

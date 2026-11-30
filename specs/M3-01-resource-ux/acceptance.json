@@ -23,6 +23,13 @@
         "apps/admin/app/resources/[resource]/create/page.tsx",
         "apps/admin/components/resource-edit-route.test.tsx"
       ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "apps/admin/components/resource-form.test.tsx",
+        "apps/admin/components/resource-form.tsx"
+      ]
     }
   ]
 }

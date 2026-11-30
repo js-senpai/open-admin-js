@@ -1,0 +1,3 @@
+# M0-05 — CI economy without release bypass
+
+AC-01: Draft PR updates run the existing full workspace checks job and Linux agent-policy job; defer expensive CLI/DB matrices, artifact jobs, baseline and CodeQL, and Windows policy. Never skip these on non-draft PRs, main CI or reusable release validation. Trigger all four PR workflows on ready_for_review, synchronize, opened, reopened and converted_to_draft. Cancel obsolete runs for the same PR/workflow only; do not cancel main/release validation. Manual CI dispatch must retain release audit enforcement. Preserve pinned actions, container digests, branch protection settings and all existing release gate checks. No guarantee of billed-minute usage or clean release.

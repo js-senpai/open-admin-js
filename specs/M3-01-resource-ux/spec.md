@@ -8,3 +8,5 @@ Preserve Open Core styling, existing resource metadata, BFF and server authoriza
 - AC-03: Create/edit route loading and failure must not mount a form for an outdated route or an unloaded record. Ignore stale responses and abort superseded reads. Preserve existing upload and token creation contract. Require browser regression before full M3-01 acceptance.
 
 Follow-up: relation picker race and keyboard, table list stale data, inline edit/reorder/bulk, filter/pagination, permission-aware action visibility, responsive/browser/localization acceptance. No complete M3-01 or release approval.
+
+AC-04: Relation picker limits every list request to 20 records, bounds search to 256 characters, debounces nonempty search, cancels superseded reads and renders only matching request results and selected labels. Distinguish loading/error/empty, retry reads explicitly, use separate native clear button, accessible search, keyboard Escape and focus restoration. No automatic mutation retry; server permission checks unchanged.
