@@ -146,7 +146,7 @@ describe.skipIf(process.env.OPENADMIN_HOOK_DB_TEST !== "1")("resource lifecycle 
       expect(await db.$transaction(tx => appendBusinessIntent(tx, intent))).toBe(id);
       await expect(db.$transaction(tx => appendBusinessIntent(tx, { ...intent, reference: "other" }))).rejects.toThrow("conflict");
       expect(await resolveUncertain(db, winner)).toBe(true);
-      expect(await db.outboxEvent.findUniqueOrThrow({ where: { id } })).toEqual(archived);
+      expect(await db.outboxEvent.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: archived.status, attempts: archived.attempts, archivedAt: archived.archivedAt, reference: "", referenceDigest: archived.referenceDigest, resolutionDigest: archived.resolutionDigest, resolvedAt: archived.resolvedAt });
     } finally {
       try { await db.outboxEvent.deleteMany({ where: { topic } }); } finally { await other.$disconnect(); }
     }

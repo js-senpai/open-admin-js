@@ -217,10 +217,15 @@ model OutboxEvent {
   nextAttemptAt DateTime @default(now())
   leaseToken String?
   leaseUntil DateTime?
+  archivedAt DateTime?
+  referenceDigest String?
+  resolutionDigest String?
+  resolvedAt DateTime?
 
   @@index([status, createdAt, id])
   @@index([status, nextAttemptAt, createdAt, id])
   @@index([status, leaseUntil, id])
+  @@index([status, archivedAt, updatedAt, id])
 }
 
 model Product {
