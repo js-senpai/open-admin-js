@@ -38,3 +38,7 @@ M2-09: trusted plugin registration now checks mixed API surfaces independently, 
 M2-10: API upload validation before and after media transforms, exact size and metadata, nonfatal post-commit hooks, bounded local reads and hard-link rejection; storage RC2 unpublished. See docs/storage-security.md. CI pending; backup/restore, durable cleanup, quota and malware scanning remain separate.
 
 M2-11: maintenance queue producer/worker hardening with bounded waits, scoped request IDs, explicit availability, deterministic event logs, bounded retention and generic errors. Real Redis/PostgreSQL opt-in CI test added; no exactly-once external effects or durable enqueue/outbox guarantee. See docs/queue-reliability.md. CI pending.
+
+## Current reconciliation
+
+See [M2 acceptance checkpoint](m2-acceptance-checkpoint.md) for updated CI evidence and residual risk mapping through M2-17. Earlier pending statements above are historical, not current workflow statuses.

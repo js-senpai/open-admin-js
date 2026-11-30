@@ -60,3 +60,7 @@ M2-07 hardens the bundled admin BFF contract in unpublished CLI RC2. Only JSON a
 M2-08 adds bounded authentication proxy requests/responses (login 16 KiB/15s; upstream JSON 64 KiB/30s), safe token checks, generic error responses, no-store/no-referrer and defensive OIDC callback validation. Prior BFF test constructor type fixed. Combined CI pending; no production IdP/SMTP/payment acceptance or publication. See docs/m2-security-review.md.
 
 M2-10 bumps storage to 0.2.0-rc.2; unpublished CLI RC2 picks up the new exact version. Historical RC1 integrity recovery unchanged.
+
+## 2026-11-30 release gate checkpoint
+
+At 6351802, [registry preflight](https://github.com/js-senpai/open-admin-js/actions/runs/46400004210/job/141783692282) still reports blocked-missing auth/resource/core. Both dependency audits returned not-clean/exit 1 (82 production and 160 development findings, overlapping scopes). Ordinary PR CI passed 13/13 jobs; release-only audit execution was skipped by design. Release remains blocked. See [M2 acceptance checkpoint](m2-acceptance-checkpoint.md). No publication or promotion.

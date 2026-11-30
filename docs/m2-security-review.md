@@ -16,3 +16,7 @@ Reviewed source and recorded CI for M2-02 through M2-08. Previously successful f
 | Release | Historical RC1 registry recovery incomplete (auth/resource/core missing); RC2 source candidates unpublished. No promotion of latest, deploy or main merge without owner approval. |
 
 The implemented slices do not imply a complete security audit or production readiness. Require final green CI, independent review of all changes, package version/integrity verification, actual provider acceptance where enabled, and explicit owner release approval. Existing mock-based tests and CI coverage are evidence of tested behavior, not guarantees against all vulnerabilities. Prior audit roadmap remains authoritative; unresolved items must not be removed or silently counted as done. 
+
+## Later exact-head checkpoint
+
+The historical review above is supplemented by [M2 acceptance checkpoint — 2026-11-30](m2-acceptance-checkpoint.md): all 13 CI jobs passed at 6351802, including disposable PostgreSQL and Redis fixtures. The original seven roadmap groups are mapped to seventeen implemented specs. Release remains blocked by production/development advisories, registry recovery and outstanding acceptance; M3 development may proceed without release approval.
