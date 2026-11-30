@@ -20,7 +20,8 @@
       "tests": [
         "apps/admin/components/resource-form.test.tsx",
         "apps/admin/app/resources/[resource]/[id]/edit/page.tsx",
-        "apps/admin/app/resources/[resource]/create/page.tsx"
+        "apps/admin/app/resources/[resource]/create/page.tsx",
+        "apps/admin/components/resource-edit-route.test.tsx"
       ]
     }
   ]

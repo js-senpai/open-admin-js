@@ -34,3 +34,16 @@ it("does not enable edit before record data is available", () => {
   expect((view.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled).toBe(true);
   expect(api).not.toHaveBeenCalled();
 });
+
+it("shows server validation for visible fields and retains entered values", async () => {
+  vi.mocked(api).mockRejectedValue(Object.assign(new Error("Validation failed"), { fieldErrors: { title: ["Already exists"], hidden: ["Hidden issue"] } }));
+  const view = render(<ResourceForm resource={resource} mode="create" />);
+  const title = view.getByLabelText(/title/i) as HTMLInputElement;
+  fireEvent.change(title, { target: { value: "Existing" } });
+  fireEvent.click(view.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(view.getByText("Already exists")).toBeTruthy());
+  expect(title.value).toBe("Existing");
+  expect(title.getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(title);
+  expect(view.queryByText("Hidden issue")).toBeNull();
+});
