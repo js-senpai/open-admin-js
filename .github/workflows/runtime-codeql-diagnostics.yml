@@ -1,14 +1,16 @@
 name: Runtime security diagnostics
 on:
   pull_request:
-    paths:
-      - 'packages/**'
-      - 'scripts/**'
-      - '.github/workflows/runtime-codeql-diagnostics.yml'
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 jobs:
   diagnose:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     name: CodeQL diagnostic locations
     runs-on: ubuntu-24.04
     steps:

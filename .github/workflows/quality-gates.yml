@@ -1,8 +1,13 @@
 name: Agent engineering checks
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 jobs:
@@ -12,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.draft && '["ubuntu-24.04"]' || '["ubuntu-24.04","windows-latest"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -26,7 +31,7 @@ jobs:
         with:
           version: 9.15.0
       - run: node --test scripts/ai/policy.test.mjs scripts/ai/hooks.test.mjs
-      - run: node --test scripts/ai/workflow-pins.test.mjs
+      - run: node --test scripts/ai/workflow-pins.test.mjs scripts/ai/ci-economy.test.mjs
       - run: node scripts/ai/check-workflow-pins.mjs
       - run: node --test scripts/ai/container-pins.test.mjs
       - run: node scripts/ai/check-container-pins.mjs

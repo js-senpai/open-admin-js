@@ -1,7 +1,7 @@
 type Field = { type: string; create?: boolean; edit?: boolean; required?: boolean; sensitive?: boolean; options?: readonly string[] };
 type Fields = Record<string, Field>;
 type Mode = "create" | "edit";
-export function editableFields(fields: Fields, mode: Mode) {
+export function editableFields<T extends Field>(fields: Record<string, T>, mode: Mode): [string, T][] {
   return Object.entries(fields).filter(([, field]) => field[mode] !== false && !["id", "hidden", "computed"].includes(field.type) && (!field.sensitive || field.type === "password"));
 }
 export function normalizeValue(value: unknown, type: string): string {

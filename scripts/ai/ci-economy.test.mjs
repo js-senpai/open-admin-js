@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = name => readFileSync(new URL("../../.github/workflows/" + name + ".yml", import.meta.url), "utf8");
-const full = "    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}".replace("\\$", "$");
+const full = "    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}";
 function job(source, id) {
   const start = source.indexOf("\n  " + id + ":\n");
   assert.ok(start >= 0, id);
@@ -24,7 +24,7 @@ test("all four workflows refresh on ready and cancel obsolete PR runs only", () 
     const source = read(name);
     assert.match(source, /types: \[opened, synchronize, reopened, ready_for_review, converted_to_draft\]/);
     assert.ok(source.includes("github.event.pull_request.number || github.run_id"));
-    assert.ok(source.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' }}".replace("\\$", "$")));
+    assert.ok(source.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' }}"));
   }
 });
 test("defer duplicate coverage and CodeQL, not Linux policy", () => {

@@ -13,3 +13,5 @@ Source: recovered descriptions of OpenAdminJS-Audit-Roadmap-v1.0. See [M2 accept
 ## First execution slice
 
 Inspect the actual admin components, route entrypoints, package scripts, scoped instructions and existing browser smoke before making changes. Characterize a small vertical slice of form and table states and permissions with failing assertions, implement, rerun, and extend installed browser coverage in existing jobs. Preserve existing public resource contract and Open Core visual direction. Use real rendered screenshots only when browser execution is available; no claim of visual acceptance from static source. Keep the unresolved M2 gates tracked independently. No M3 implementation or acceptance is asserted by this checklist.
+
+Draft development now uses [CI economy](ci-economy.md). Full installed/browser acceptance is deferred to the review checkpoint, not waived.

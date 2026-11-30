@@ -4,11 +4,17 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  workflow_dispatch:
   workflow_call:
     inputs:
       release_security_gate:
         type: boolean
         default: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -16,6 +22,7 @@ permissions:
 jobs:
   # Unit + CLI e2e tests across every supported Node.js version (Linux).
   cli:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     name: CLI tests (Node ${{ matrix.node }})
     runs-on: ubuntu-24.04
     strategy:
@@ -126,6 +133,7 @@ jobs:
   # Database matrix: verify a generated project's schema + migrations for every
   # advertised database (PostgreSQL + MySQL) against a real container.
   database-matrix:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     needs: pack
     timeout-minutes: 30
     name: DB integration (${{ matrix.db }})
@@ -237,6 +245,7 @@ jobs:
           if-no-files-found: ignore
 
   pack:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     name: Build and inspect release candidate
     runs-on: ubuntu-24.04
     steps:
@@ -287,6 +296,7 @@ jobs:
           if-no-files-found: error
 
   runtime-packages:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     name: Independent npm runtime packages
     runs-on: ubuntu-24.04
     steps:
@@ -314,6 +324,7 @@ jobs:
           path: runtime-artifacts/
 
   legacy-migrations:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     name: Legacy schema/data migration (${{ matrix.db }})
     runs-on: ubuntu-24.04
     strategy:
@@ -356,6 +367,7 @@ jobs:
           node scripts/test-legacy-migration.mjs "$DB"
 
   runtime-scaffold:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     name: Installed scaffold with external runtime archives
     needs: [pack, runtime-packages]
     runs-on: ubuntu-24.04
