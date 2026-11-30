@@ -2,6 +2,8 @@
 
 ## Unreleased (RC2 candidate)
 
+- Admin resource forms: validate payloads before submission, preserve omitted/unchanged fields, expose bounded server validation errors, prevent concurrent submits and fence create/edit loading by route identity.
+
 - Payments SDK: optional stable operation idempotency keys for checkout/refund, independent Stripe request namespaces, bounded development mock replay and conflict detection. Existing unkeyed API remains compatible; no live acceptance or publication.
 
 - Mail: durable one-shot claims for built-in logical messages, generic uncertain-delivery handling, atomic password-reset token/audit and a 60-second issuance cooldown. No automatic SMTP replay.

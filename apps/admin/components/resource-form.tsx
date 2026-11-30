@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ChevronDown, Loader2, Save, Search, X } from "lucide-react";
 import { api, type ResourceMeta } from "../lib/api";
+import { buildFormPayload, editableFields, normalizeValue } from "../lib/resource-form-payload";
 
 type Props = {
   resource: ResourceMeta;
@@ -12,23 +13,6 @@ type Props = {
   recordId?: string;
   initialData?: Record<string, unknown> | null;
 };
-
-function normalizeValue(value: unknown, type: string) {
-  if (value == null) return "";
-  if (type === "json") return JSON.stringify(value, null, 2);
-  if (type === "boolean") return String(Boolean(value));
-  return String(value);
-}
-
-function parseValue(value: string, type: string): unknown {
-  if (value === "") return null;
-  if (type === "number" || type === "money") return Number(value);
-  if (type === "boolean") return value === "true";
-  if (type === "json") {
-    try { return JSON.parse(value); } catch { return value; }
-  }
-  return value;
-}
 
 // ──────────────────────────────────────────────
 // Relation picker component
@@ -39,9 +23,11 @@ type RelationPickerProps = {
   value: string;
   onChange: (id: string) => void;
   disabled?: boolean;
+  controlId: string;
+  errorId?: string;
 };
 
-function RelationPicker({ field, value, onChange, disabled }: RelationPickerProps) {
+function RelationPicker({ field, value, onChange, disabled, controlId, errorId }: RelationPickerProps) {
   const relatedResource = field.resource;
   const displayField = field.displayField ?? "name";
   const [open, setOpen] = useState(false);
@@ -88,6 +74,10 @@ function RelationPicker({ field, value, onChange, disabled }: RelationPickerProp
     <div ref={containerRef} className="relative">
       <button
         type="button"
+        id={controlId}
+        aria-invalid={Boolean(errorId)}
+        aria-describedby={errorId}
+        aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
         className="input-base flex items-center justify-between text-left"
@@ -169,26 +159,48 @@ export function ResourceForm({ resource, mode, recordId, initialData }: Props) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [values, setValues] = useState<Record<string, string>>({});
 
-  const fields = Object.entries(resource.fields).filter(
-    ([, field]) => field[mode] !== false && !["id", "hidden", "computed"].includes(field.type)
-  );
-
-  const fieldMap = useMemo(() => Object.fromEntries(Object.entries(resource.fields)), [resource.fields]);
+  const fields = editableFields(resource.fields, mode);
+  const formId = useId();
+  const submittingRef = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [focusField, setFocusField] = useState<string | null>(null);
+  const ready = mode === "create" || Boolean(recordId && initialData);
 
   useEffect(() => {
     const next: Record<string, string> = {};
-    for (const [name, field] of fields) {
+    for (const [name, field] of editableFields(resource.fields, mode)) {
       next[name] = normalizeValue(initialData?.[name], field.type);
     }
     setValues(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialData]);
+    setError(null);
+    setFieldErrors({});
+  }, [initialData, resource.fields, mode, recordId]);
+
+  useEffect(() => {
+    if (!focusField || submitting) return;
+    const target = document.getElementById(formId + "-" + focusField);
+    if (target && formRef.current?.contains(target)) target.focus();
+    setFocusField(null);
+  }, [focusField, submitting, formId]);
+
+  function showValidation(errors: Record<string, string[]>) {
+    const visible = Object.fromEntries(fields.filter(([name]) => Object.hasOwn(errors, name)).map(([name]) => [name, errors[name]!]));
+    setFieldErrors(visible);
+    setError("Please fix the validation errors below.");
+    setFocusField(Object.keys(visible)[0] ?? null);
+  }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSubmitting(true);
+    if (!ready || submittingRef.current) return;
     setError(null);
     setFieldErrors({});
+    const isUpload = resource.name === "files" && mode === "create";
+    if (isUpload && !selectedUpload) { setError("Select a file to upload."); return; }
+    const result = buildFormPayload(resource.fields, mode, values, initialData);
+    if (!isUpload && Object.keys(result.errors).length) { showValidation(result.errors); return; }
+    submittingRef.current = true;
+    setSubmitting(true);
     try {
       if (resource.name === "files" && mode === "create" && selectedUpload) {
         const contentBase64 = await fileToBase64(selectedUpload);
@@ -207,12 +219,7 @@ export function ResourceForm({ resource, mode, recordId, initialData }: Props) {
         router.refresh();
         return;
       }
-      const payload = Object.fromEntries(
-        Object.entries(values).filter(([name, value]) => mode !== "edit" || fieldMap[name]?.type !== "json" || value !== normalizeValue(initialData?.[name], "json")).map(([name, value]) => [
-          name,
-          parseValue(value, fieldMap[name]?.type ?? "text")
-        ])
-      );
+      const payload = result.payload;
       if (mode === "create") {
         const created = await api<Record<string, unknown>>(
           `/admin/resources/${resource.name}`,
@@ -235,26 +242,23 @@ export function ResourceForm({ resource, mode, recordId, initialData }: Props) {
       router.refresh();
     } catch (submitError) {
       if (submitError instanceof Error) {
-        // Try to parse structured validation errors
-        try {
-          const body = JSON.parse(submitError.message) as { issues?: { fieldErrors?: Record<string, string[]> } };
-          if (body.issues?.fieldErrors) {
-            setFieldErrors(body.issues.fieldErrors);
-            setError("Please fix the validation errors below.");
-            return;
-          }
-        } catch { /* not JSON */ }
+        const issues = (submitError as Error & { fieldErrors?: Record<string, string[]> }).fieldErrors;
+        if (issues && Object.keys(issues).length) {
+          showValidation(issues);
+          return;
+        }
         setError(submitError.message);
       } else {
         setError("Failed to save record");
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={onSubmit} className="mx-auto max-w-2xl space-y-6 animate-in">
+    <form ref={formRef} onSubmit={onSubmit} aria-busy={submitting} className="mx-auto max-w-2xl space-y-6 animate-in">
       {/* Header */}
       <div className="flex items-center gap-3 stagger-1">
         <Link
@@ -294,26 +298,31 @@ export function ResourceForm({ resource, mode, recordId, initialData }: Props) {
         )}
         {fields.map(([name, field]) => {
           const errs = fieldErrors[name];
+          const controlId = formId + "-" + name;
+          const errorId = errs?.length ? controlId + "-error" : undefined;
+          const controlProps = { id: controlId, "aria-invalid": Boolean(errorId), "aria-describedby": errorId, "aria-required": Boolean(field.required), disabled: submitting || !ready };
           return (
-            <label key={name} className="block space-y-1.5">
-              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+            <div key={name} className="block space-y-1.5">
+              <label htmlFor={controlId} className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                 {field.label ?? name}
                 {field.required && <span className="ml-1 text-red-500">*</span>}
-              </span>
+              </label>
 
               {field.type === "relation" ? (
                 <RelationPicker
                   field={field}
                   value={values[name] ?? ""}
                   onChange={(id) => setValues((cur) => ({ ...cur, [name]: id }))}
-                  disabled={submitting}
+                  disabled={submitting || !ready}
+                  controlId={controlId}
+                  errorId={errorId}
                 />
               ) : field.type === "select" || field.type === "badge" ? (
                 <select
                   value={values[name] ?? ""}
                   onChange={(e) => setValues((cur) => ({ ...cur, [name]: e.target.value }))}
                   className="input-base"
-                  disabled={submitting}
+                  {...controlProps}
                 >
                   <option value="">— select —</option>
                   {(field.options ?? []).map((option) => (
@@ -322,11 +331,12 @@ export function ResourceForm({ resource, mode, recordId, initialData }: Props) {
                 </select>
               ) : field.type === "boolean" ? (
                 <select
-                  value={values[name] ?? "false"}
+                  value={values[name] ?? ""}
                   onChange={(e) => setValues((cur) => ({ ...cur, [name]: e.target.value }))}
                   className="input-base"
-                  disabled={submitting}
+                  {...controlProps}
                 >
+                  <option value="">— select —</option>
                   <option value="true">True</option>
                   <option value="false">False</option>
                 </select>
@@ -336,7 +346,7 @@ export function ResourceForm({ resource, mode, recordId, initialData }: Props) {
                   onChange={(e) => setValues((cur) => ({ ...cur, [name]: e.target.value }))}
                   className="input-base min-h-32 resize-y font-mono text-xs"
                   spellCheck={field.type !== "json"}
-                  disabled={submitting}
+                  {...controlProps}
                 />
               ) : (
                 <input
@@ -348,20 +358,21 @@ export function ResourceForm({ resource, mode, recordId, initialData }: Props) {
                     field.type === "number" || field.type === "money" ? "number" :
                     "text"
                   }
+                  step={field.type === "number" || field.type === "money" ? "any" : undefined}
                   className="input-base"
-                  disabled={submitting}
+                  {...controlProps}
                 />
               )}
 
               {errs && errs.length > 0 && (
-                <p className="text-xs text-red-500">{errs.join(", ")}</p>
+                <p id={errorId} className="text-xs text-red-500">{errs.join(", ")}</p>
               )}
-            </label>
+            </div>
           );
         })}
 
         {error && (
-          <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 fade-in">
+          <div role="alert" className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 fade-in">
             <div className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
             {error}
           </div>
@@ -373,7 +384,7 @@ export function ResourceForm({ resource, mode, recordId, initialData }: Props) {
         <Link href={`/resources/${resource.name}`} className="btn-ghost">
           Cancel
         </Link>
-        <button disabled={submitting} className="btn-primary">
+        <button type="submit" disabled={submitting || !ready} className="btn-primary">
           {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           {submitting ? "Saving..." : "Save changes"}
         </button>

@@ -1,3 +1,3 @@
 # Acceptance
 
-Initial regression fixtures authored; execution pending. M1/M2 release gates remain open.
+Initial form safety candidate: eight mirrored pure payload scenarios passed on Node 22.16.0 type stripping; strict standalone TypeScript check passed. Helper blob expected 28790fb23421931638d12358ea7d09c2f8793d13. Three Testing Library scenarios and two structured API error fixtures authored. Full workspace Vitest/typecheck, route race tests, installed browser and visual checks NOT RUN locally (pnpm absent). Prior head cd72215 CI 46401246562, agent and diagnostics passed; baseline failed. Exact-head CI and browser acceptance required. No dependency/schema change, publication, migration or deployment. Remaining: relation picker, table and broader UX acceptance; M1/M2 release gates remain open.
