@@ -74,6 +74,21 @@
         "apps/admin/lib/resource-table-actions.test.mjs",
         "apps/admin/components/resource-table.test.tsx"
       ]
+    },
+    {
+      "id": "AC-11",
+      "tests": [
+        "apps/admin/lib/resource-access.test.mjs",
+        "apps/admin/components/resource-access.test.tsx",
+        "apps/admin/components/resource-edit-route.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-12",
+      "tests": [
+        "apps/admin/components/resource-table.test.tsx",
+        "apps/admin/components/resource-detail-route.test.tsx"
+      ]
     }
   ]
 }
