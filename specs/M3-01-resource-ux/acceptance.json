@@ -30,6 +30,20 @@
         "apps/admin/components/resource-form.test.tsx",
         "apps/admin/components/resource-form.tsx"
       ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "apps/admin/components/resource-table.test.tsx",
+        "apps/admin/components/resource-table.tsx"
+      ]
+    },
+    {
+      "id": "AC-06",
+      "tests": [
+        "apps/admin/components/resource-list-route.test.tsx",
+        "apps/admin/app/resources/[resource]/page.tsx"
+      ]
     }
   ]
 }

@@ -1,0 +1,44 @@
+// @vitest-environment jsdom
+import React from "react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import ResourcePage from "../app/resources/[resource]/page";
+import { api, type ResourceMeta } from "../lib/api";
+const params = vi.hoisted(() => ({ resource: "posts" }));
+vi.mock("next/navigation", () => ({ useParams: () => params }));
+vi.mock("./app-shell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+vi.mock("./resource-table", () => ({ ResourceTable: (props: { rows: Record<string, unknown>[]; search: string; loading: boolean; error?: string; onSearchChange: (value: string) => void; onPageChange: (page: number) => void; onRefresh: () => void }) => <div><input aria-label="Search" value={props.search} onChange={e => props.onSearchChange(e.target.value)} /><button onClick={() => props.onPageChange(2)}>Page 2</button><button onClick={props.onRefresh}>Refresh</button><div data-testid="rows">{props.rows.map(row => String(row.title)).join(",")}</div><div data-testid="loading">{String(props.loading)}</div>{props.error}</div> }));
+vi.mock("../lib/api", () => ({ api: vi.fn() }));
+const meta: ResourceMeta = { name: "posts", label: "Posts", fields: {}, permissions: {} };
+const result = (title: string, page = 1) => ({ data: [{ id: title, title }], meta: { page, limit: 20, total: 40, pages: 2 } });
+afterEach(() => { cleanup(); vi.resetAllMocks(); params.resource = "posts"; });
+it("waits for metadata and discards superseded list responses, resets page atomically", async () => {
+  let late!: (value: unknown) => void;
+  vi.mocked(api).mockResolvedValueOnce([meta]).mockResolvedValueOnce(result("first")).mockImplementationOnce(() => new Promise(resolve => { late = resolve; })).mockResolvedValueOnce(result("fresh"));
+  const view = render(<ResourcePage />);
+  await waitFor(() => expect(view.getByTestId("rows").textContent).toBe("first"));
+  fireEvent.click(view.getByRole("button", { name: "Page 2" }));
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(3));
+  const signal = vi.mocked(api).mock.calls[2]?.[1]?.signal;
+  fireEvent.change(view.getByLabelText("Search"), { target: { value: "new" } });
+  expect(view.getByTestId("rows").textContent).toBe("");
+  await waitFor(() => expect(view.getByTestId("rows").textContent).toBe("fresh"));
+  expect(signal?.aborted).toBe(true);
+  expect(vi.mocked(api).mock.calls[3]?.[0]).toContain("page=1&limit=20&search=new");
+  await act(async () => { late(result("stale", 2)); });
+  expect(view.getByTestId("rows").textContent).toBe("fresh");
+});
+it("reports metadata failure and retries before requesting rows", async () => {
+  vi.mocked(api).mockRejectedValueOnce(new Error("Metadata failed")).mockResolvedValueOnce([meta]).mockResolvedValueOnce(result("restored"));
+  const view = render(<ResourcePage />);
+  await waitFor(() => expect(view.getByRole("alert").textContent).toContain("Metadata failed"));
+  expect(api).toHaveBeenCalledTimes(1);
+  fireEvent.click(view.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(view.getByTestId("rows").textContent).toBe("restored"));
+});
+it("never requests records for a missing resource", async () => {
+  vi.mocked(api).mockResolvedValueOnce([]);
+  const view = render(<ResourcePage />);
+  await waitFor(() => expect(view.getByRole("alert").textContent).toContain("Resource not found"));
+  expect(api).toHaveBeenCalledTimes(1);
+});
