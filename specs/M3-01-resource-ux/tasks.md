@@ -6,4 +6,5 @@
 - [ ] Run exact-head CI and browser checks
 - [ ] Complete relation picker and table UX follow-ups
 
-- [ ] Verify bounded relation picker, stale response, read retry and keyboard behavior
+- [x] Implement bounded relation picker, stale response fencing, read retry and keyboard behavior
+- [ ] Verify relation regressions in CI

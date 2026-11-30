@@ -2,6 +2,10 @@
 
 ## Unreleased (RC2 candidate)
 
+- Admin relation pickers: bounded debounced reads, stale-response fencing, explicit retry/empty states, native clear and keyboard focus.
+
+- CI: defer expensive matrices and duplicate diagnostics on draft PR updates, preserve full review/main/release checks and cancel superseded PR runs.
+
 - Admin resource forms: validate payloads before submission, preserve omitted/unchanged fields, expose bounded server validation errors, prevent concurrent submits and fence create/edit loading by route identity.
 
 - Payments SDK: optional stable operation idempotency keys for checkout/refund, independent Stripe request namespaces, bounded development mock replay and conflict detection. Existing unkeyed API remains compatible; no live acceptance or publication.

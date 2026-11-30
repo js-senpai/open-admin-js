@@ -52,7 +52,7 @@ const withRelation: ResourceMeta = { ...resource, fields: { categoryId: { type: 
 it("bounds relation searches and ignores superseded results", async () => {
   let finish!: (value: unknown) => void;
   vi.mocked(api).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  vi.mocked(api).mockResolvedValueOnce({ data: [{ id: "new", name: "Fresh result" }] });
+  vi.mocked(api).mockResolvedValueOnce({ data: [{ id: "new", name: "Fresh result" }] }).mockResolvedValueOnce({ name: "Fresh result" });
   const view = render(<ResourceForm resource={withRelation} mode="create" />);
   fireEvent.click(view.getByLabelText("Category"));
   await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
