@@ -60,6 +60,20 @@
         "apps/admin/components/resource-list-route.test.tsx",
         "apps/admin/components/resource-table.test.tsx"
       ]
+    },
+    {
+      "id": "AC-09",
+      "tests": [
+        "apps/admin/lib/resource-table-actions.test.mjs",
+        "apps/admin/components/resource-table.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-10",
+      "tests": [
+        "apps/admin/lib/resource-table-actions.test.mjs",
+        "apps/admin/components/resource-table.test.tsx"
+      ]
     }
   ]
 }

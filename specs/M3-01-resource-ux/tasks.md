@@ -14,3 +14,5 @@
 
 - [x] Implement typed filters and bounded pagination (AC-07/08)
 - [ ] Verify scoped filters/pagination tests and installed browser acceptance
+
+- [ ] Implement and verify page-scoped bulk outcomes and canonical keyboard/drag reorder (AC-09/10)
