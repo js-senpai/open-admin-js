@@ -25,6 +25,18 @@
       "tests": [
         "scripts/installed-smoke.mjs"
       ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "apps/admin/app/profile/page.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-06",
+      "tests": [
+        "apps/admin/app/profile/page.test.tsx"
+      ]
     }
   ]
 }
