@@ -371,6 +371,38 @@ try {
     await page.setViewportSize({width:390,height:844});
     await noOverflow("Populated table");
     await capture("m3-table-mobile.png");
+
+    // M3-02 shell: use actual native browser modal focus, not a DOM mock.
+    const menu=page.getByRole("button",{name:"Open navigation"});
+    await menu.click();
+    const navigation=page.getByRole("dialog",{name:"Workspace navigation"});
+    await visible(navigation);
+    assert(await navigation.getByRole("button",{name:"Close navigation"}).evaluate(el=>el===document.activeElement));
+    await capture("m3-shell-navigation-mobile.png");
+    await page.keyboard.press("Escape");
+    await absent(navigation);
+    assert(await menu.evaluate(el=>el===document.activeElement),"Mobile navigation focus not restored");
+    await page.setViewportSize({width:1440,height:900});
+    const commandTrigger=page.getByRole("button",{name:"Search resources",exact:true});
+    await commandTrigger.click();
+    const command=page.getByRole("dialog",{name:"Search workspace"});
+    const commandInput=command.getByRole("searchbox",{name:"Search resources"});
+    await visible(commandInput);
+    assert(await commandInput.evaluate(el=>el===document.activeElement));
+    const target=fixturePrefix+"-row-01";
+    await commandInput.fill(target);
+    const hit=command.getByRole("link",{name:new RegExp(target)});
+    await visible(hit);
+    await capture("m3-shell-command-desktop.png");
+    await page.keyboard.press("Escape");
+    await absent(command);
+    assert(await commandTrigger.evaluate(el=>el===document.activeElement),"Search focus not restored");
+    await commandTrigger.click();
+    await commandInput.fill(target);
+    await visible(hit);
+    await hit.click();
+    await visible(page.getByRole("heading",{name:target,exact:true}));
+
     // A distinct browser context uses a real read-only login, not injected permissions.
     viewerContext=await browser.newContext({viewport:{width:390,height:844}});
     const viewerPage=await viewerContext.newPage();

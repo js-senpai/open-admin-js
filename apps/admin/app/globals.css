@@ -240,3 +240,12 @@ input[type=checkbox],input[type=radio]{accent-color:#579200}
 @media(max-width:767px){.oc-sidebar,.oc-top-search{display:none}.oc-mobile-menu,.oc-mobile-search{display:grid}.oc-main-area{margin-left:0;padding:18px 16px 36px}.oc-topbar{gap:8px;padding:0 12px}.oc-brand-compact{font-size:17px}.oc-brand-compact svg{width:29px;height:29px}.oc-top-actions{gap:5px}.oc-top-icon,.oc-account{width:32px;height:32px}.oc-mobile-overlay{position:fixed;inset:var(--oc-header) 0 0;z-index:35}.oc-mobile-backdrop{position:absolute;inset:0;background:#10182088}.oc-mobile-sidebar{position:absolute;inset:0 auto 0 0;width:min(290px,85vw);background:var(--oc-side);display:flex;flex-direction:column}.oc-mobile-close{position:absolute;right:12px;top:15px}.oc-login{grid-template-columns:1fr}.oc-login-story{padding:22px 24px 34px;gap:28px}.oc-login-copy h1{font-size:42px}.oc-login-terminal,.oc-login-footer{display:none}.oc-login-copy>p:not(.oc-kicker){margin:12px 0 0;font-size:14px}.oc-login-panel{padding:32px 24px 50px}}
 @media(max-width:380px){.oc-topbar .oc-brand-mark>span{display:none}.oc-topbar{gap:6px}.oc-top-actions{gap:4px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
+
+/* Native mobile navigation keeps the browser modal focus boundary. */
+.oc-mobile-dialog{position:fixed;inset:0 auto 0 0;margin:0;padding:0;width:min(290px,85vw);max-width:none;height:100%;max-height:none;background:var(--oc-side);color:var(--admin-ink);border:0}
+.oc-mobile-dialog::backdrop{background:#101820aa}
+.oc-mobile-dialog-panel{position:relative;display:flex;flex-direction:column;height:100%;min-height:0}
+.oc-mobile-dialog .oc-mobile-close{position:absolute;right:12px;top:15px;padding:8px;z-index:1}
+.oc-mobile-dialog .oc-sidebar-nav{min-height:0}
+.oc-command-results{overflow-wrap:anywhere}
+.oc-command-results a span{min-width:0}

@@ -2,6 +2,8 @@
 
 ## Unreleased (RC2 candidate)
 
+- Admin shell: retryable navigation loading, native accessible mobile navigation and command search, cancellable bounded search and safe result routing.
+
 - Admin resource UI: project effective session grants, guard direct create/edit routes, make record details keyboard/touch accessible, and add labelled scroll region and native sort buttons.
 
 - Admin tables: page-scoped bulk selection, destructive confirmation, per-record result reporting, refresh after ambiguous mutations, and native up/down or drag reorder on verified contiguous pages.
