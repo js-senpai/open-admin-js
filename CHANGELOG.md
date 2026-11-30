@@ -2,6 +2,8 @@
 
 ## Unreleased (RC2 candidate)
 
+- Admin tables: typed server-side filters, explicit apply/remove/reset, page sizes, bounded page navigation and recovery after record removal. Row reorder is unavailable on filtered/search/non-order views.
+
 - Admin resource tables: explicit keyboard/button inline saves with validation and single-flight protection, sensitive column filtering, bounded debounced list search, stale response cancellation and explicit read retry.
 
 - Admin relation pickers: bounded debounced reads, stale-response fencing, explicit retry/empty states, native clear and keyboard focus.

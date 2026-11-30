@@ -5,19 +5,20 @@ import { useParams } from "next/navigation";
 import { AppShell } from "../../../components/app-shell";
 import { ResourceTable, type PaginationMeta, type SortState } from "../../../components/resource-table";
 import { api, type ResourceMeta } from "../../../lib/api";
+import { appendFilters, validateFilters, validPageSize, maxReachablePage, type ResourceFilter } from "../../../lib/resource-list-query";
 
 type ListResponse = { data: Record<string, unknown>[]; meta: PaginationMeta };
 const PAGE_SIZE = 20;
 const EMPTY_ROWS: Record<string, unknown>[] = [];
 
 function ResourceList({ resource }: { resource: ResourceMeta }) {
-  const [query, setQuery] = useState<{ search: string; sort: SortState; page: number }>(() => ({
-    search: "", page: 1,
+  const [query, setQuery] = useState<{ search: string; sort: SortState; page: number; limit: number; filters: ResourceFilter[] }>(() => ({
+    search: "", page: 1, limit: PAGE_SIZE, filters: [],
     sort: resource.fields.order?.sortable && resource.fields.order.type === "number" ? { field: "order", dir: "asc" } : null
   }));
   const [revision, setRevision] = useState(0);
   const search = query.search.trim();
-  const key = JSON.stringify([resource.name, search, query.sort, query.page, revision]);
+  const key = JSON.stringify([resource.name, search, query.sort, query.page, query.limit, query.filters, revision]);
   const [result, setResult] = useState<{ key: string; data?: ListResponse; error?: string } | null>(null);
   const current = result?.key === key ? result : null;
   const refresh = useCallback(() => { setRevision(value => value + 1); }, []);
@@ -25,13 +26,23 @@ function ResourceList({ resource }: { resource: ResourceMeta }) {
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      const qs = new URLSearchParams({ page: String(query.page), limit: String(PAGE_SIZE) });
+      const qs = new URLSearchParams({ page: String(query.page), limit: String(query.limit) });
       if (search) qs.set("search", search);
       if (query.sort) qs.set("sort", query.sort.field + ":" + query.sort.dir);
+      try { appendFilters(qs, resource.fields, query.filters); } catch (error) {
+        setResult({ key, error: error instanceof Error ? error.message : "Invalid filters" });
+        return;
+      }
       api<ListResponse>("/admin/resources/" + encodeURIComponent(resource.name) + "?" + qs, { signal: controller.signal })
         .then(data => {
           if (controller.signal.aborted) return;
-          if (!Array.isArray(data?.data) || !data.meta) throw Error("Invalid list response");
+          if (!Array.isArray(data?.data) || !data.meta || !Number.isSafeInteger(data.meta.pages) || data.meta.pages < 1 || !Number.isSafeInteger(data.meta.total) || data.meta.total < 0 || data.meta.page !== query.page || data.meta.limit !== query.limit) throw Error("Invalid list response");
+          const last = maxReachablePage(data.meta.pages, query.limit);
+          if (query.page > last) {
+            setQuery(previous => ({ ...previous, page: last }));
+            setRevision(value => value + 1);
+            return;
+          }
           setResult({ key, data });
         })
         .catch(error => {
@@ -39,7 +50,7 @@ function ResourceList({ resource }: { resource: ResourceMeta }) {
         });
     }, search ? 250 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [key, resource.name, search, query.page, query.sort]);
+  }, [key, resource.name, resource.fields, search, query.page, query.sort, query.limit, query.filters]);
 
   return <ResourceTable
     resource={resource}
@@ -48,8 +59,12 @@ function ResourceList({ resource }: { resource: ResourceMeta }) {
     onSearchChange={value => { setQuery(previous => ({ ...previous, search: value.slice(0, 256), page: 1 })); refresh(); }}
     sort={query.sort}
     onSortChange={sort => { setQuery(previous => ({ ...previous, sort, page: 1 })); refresh(); }}
+    filters={query.filters}
+    onFiltersChange={filters => { if (!validateFilters(resource.fields, filters)) { setQuery(previous => ({ ...previous, filters, page: 1 })); refresh(); } }}
+    pageSize={query.limit}
+    onPageSizeChange={limit => { if (validPageSize(limit)) { setQuery(previous => ({ ...previous, limit, page: 1 })); refresh(); } }}
     pagination={current?.data?.meta}
-    onPageChange={page => { setQuery(previous => ({ ...previous, page: Math.max(1, page) })); refresh(); }}
+    onPageChange={page => { if (Number.isSafeInteger(page) && page >= 1 && page <= maxReachablePage(current?.data?.meta.pages ?? 1, query.limit)) { setQuery(previous => ({ ...previous, page })); refresh(); } }}
     loading={!current}
     error={current?.error}
     onRefresh={refresh}

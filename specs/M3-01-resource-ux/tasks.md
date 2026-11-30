@@ -12,4 +12,5 @@
 - [x] Implement explicit inline edit and fenced resource list reads (AC-05/06)
 - [ ] Verify inline/table/list regressions and installed browser acceptance
 
-- [ ] Implement and verify typed filters and bounded pagination (AC-07/08)
+- [x] Implement typed filters and bounded pagination (AC-07/08)
+- [ ] Verify scoped filters/pagination tests and installed browser acceptance

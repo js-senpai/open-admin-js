@@ -17,6 +17,8 @@ import {
 import type { ResourceMeta } from "../lib/api";
 import { api } from "../lib/api";
 import { buildFormPayload, normalizeValue } from "../lib/resource-form-payload";
+import { ResourceFilters } from "./resource-filters";
+import { PAGE_SIZES, maxReachablePage, pageWindow, type ResourceFilter } from "../lib/resource-list-query";
 import { loadColumnOrder, loadDensity, saveColumnOrder, saveDensity, type TableDensity } from "../lib/resource-table-prefs";
 
 export type SortState = { field: string; dir: "asc" | "desc" } | null;
@@ -37,6 +39,10 @@ type Props = {
   onSearchChange?: (value: string) => void;
   sort?: SortState;
   onSortChange?: (sort: SortState) => void;
+  filters?: ResourceFilter[];
+  onFiltersChange?: (filters: ResourceFilter[]) => void;
+  pageSize?: number;
+  onPageSizeChange?: (size: number) => void;
   pagination?: PaginationMeta;
   onPageChange?: (page: number) => void;
   loading?: boolean;
@@ -98,6 +104,10 @@ export function ResourceTable({
   onSearchChange,
   sort,
   onSortChange,
+  filters = [],
+  onFiltersChange,
+  pageSize = 20,
+  onPageSizeChange,
   pagination,
   onPageChange,
   loading = false,
@@ -132,7 +142,7 @@ export function ResourceTable({
   const actionsDisabled = busy || loading || Boolean(error);
 
   const listReorderEnabled =
-    resource.fields.order?.type === "number" && canInlineEdit(resource.fields.order, canUpdate);
+    resource.fields.order?.type === "number" && canInlineEdit(resource.fields.order, canUpdate) && !search.trim() && !filters.length && sort?.field === "order" && sort.dir === "asc";
   const bulkEnabled =
     Boolean(resource.permissions.delete) || Boolean(resource.actions && Object.keys(resource.actions).length > 0);
 
@@ -415,6 +425,8 @@ export function ResourceTable({
         </div>
       )}
 
+      {onFiltersChange && <ResourceFilters key={resource.name} resource={resource} filters={filters} disabled={busy} onChange={next => { if (!mutationRef.current) onFiltersChange(next); }} />}
+
       {onRefresh && !error && (
         <button type="button" disabled={actionsDisabled} className="btn-ghost" onClick={() => { if (!mutationRef.current) void onRefresh(); }}>Refresh records</button>
       )}
@@ -600,7 +612,7 @@ export function ResourceTable({
                       <div>
                         <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">No records found</p>
                         <p className="mt-0.5 text-xs">
-                          {search ? "Try a different search term." : "Create your first record."}
+                          {search || filters.length ? "Try a different search or clear filters." : "Create your first record."}
                         </p>
                       </div>
                     </div>
@@ -611,12 +623,12 @@ export function ResourceTable({
           </table>
         </div>
 
-        {!loading && pagination && pagination.pages > 1 && (
-          <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 dark:border-slate-800">
+        {!loading && !error && pagination && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 dark:border-slate-800">
             <p className="text-xs text-slate-400">
-              Page {pagination.page} of {pagination.pages} · {pagination.total} records
+              {pagination.total ? (pagination.page - 1) * pagination.limit + 1 : 0}–{Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} records · Page {pagination.page} of {pagination.pages}
             </p>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 disabled={busy || pagination.page <= 1}
@@ -626,8 +638,7 @@ export function ResourceTable({
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              {Array.from({ length: Math.min(5, pagination.pages) }, (_, i) => {
-                const p = Math.max(1, Math.min(pagination.page - 2, pagination.pages - 4)) + i;
+              {pageWindow(pagination.page, maxReachablePage(pagination.pages, pagination.limit)).map(p => {
                 return (
                   <button
                     key={p}
@@ -647,7 +658,7 @@ export function ResourceTable({
               })}
               <button
                 type="button"
-                disabled={busy || pagination.page >= pagination.pages}
+                disabled={busy || pagination.page >= maxReachablePage(pagination.pages, pagination.limit)}
                 onClick={() => { if (!mutationRef.current) onPageChange?.(pagination.page + 1); }}
                 className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
                 aria-label="Next page"
@@ -655,16 +666,15 @@ export function ResourceTable({
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </div>
+            {pagination.pages > maxReachablePage(pagination.pages, pagination.limit) && <p className="w-full text-xs text-slate-500">Page limit reached for this dataset. Narrow the search or filters to reach more records.</p>}
           </div>
         )}
 
-        {!loading && rows.length > 0 && (!pagination || pagination.pages <= 1) && (
-          <div className="border-t border-slate-100 px-4 py-3 dark:border-slate-800">
-            <p className="text-xs text-slate-400">
-              {pagination?.total ?? rows.length} record{(pagination?.total ?? rows.length) !== 1 ? "s" : ""}
-            </p>
-          </div>
-        )}
+        {onPageSizeChange && <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-4 py-3 dark:border-slate-800"><label className="flex items-center gap-2 text-xs">Rows per page
+          <select className="input-base" disabled={busy} value={pageSize} onChange={e => { if (!mutationRef.current) onPageSizeChange(Number(e.target.value)); }}>
+            {PAGE_SIZES.map(size=><option key={size} value={size}>{size}</option>)}
+          </select></label></div>}
+        {!loading && !error && !pagination && rows.length > 0 && <p className="border-t px-4 py-3 text-xs text-slate-500">{rows.length} records</p>}
       </div>
     </div>
   );

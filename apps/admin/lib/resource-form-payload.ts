@@ -10,7 +10,7 @@ export function normalizeValue(value: unknown, type: string): string {
   if (type === "password") return "";
   return String(value);
 }
-export function buildFormPayload(fields: Fields, mode: Mode, values: Record<string, string>, initialData?: Record<string, unknown> | null) {
+export function buildFormPayload(fields: Fields, mode: Mode, values: Record<string, string>, initialData?: Record<string, unknown> | null): { payload: Record<string, unknown>; errors: Record<string, string[]> } {
   const entries: [string, unknown][] = [];
   const errors: Record<string, string[]> = Object.create(null);
   if (mode === "edit" && !initialData) return { payload: {}, errors: { _form: ["Record is not loaded."] } };
