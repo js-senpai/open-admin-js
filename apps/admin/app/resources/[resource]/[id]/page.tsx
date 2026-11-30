@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Pencil, Save, Trash2, X, Zap } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Loader2, Pencil, Save, Trash2, X, Zap } from "lucide-react";
 import { AppShell } from "../../../../components/app-shell";
 import { useResourceAccess } from "../../../../components/resource-access-context";
 import { buildFormPayload, normalizeValue } from "../../../../lib/resource-form-payload";
@@ -31,10 +31,6 @@ function statusBadgeClass(value: string) {
 }
 
 // ──────────────────────────────────────────────
-// Delete confirmation modal
-// ──────────────────────────────────────────────
-
-// ──────────────────────────────────────────────
 // Quick-edit row
 // ──────────────────────────────────────────────
 
@@ -52,13 +48,15 @@ function QuickEditRow({ fieldName, field, value, onSave, allowed, busy }: QuickE
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const canEdit = allowed && field.edit !== false && !field.sensitive && !["id", "hidden", "computed", "password", "json"].includes(field.type);
+  const canEdit = allowed && field.edit !== false && !field.sensitive && ["text","textarea","richtext","markdown","email","url","slug","number","money","decimal","boolean","select","badge","color"].includes(field.type);
   const savingRef = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const focusBack = useRef(false);
   const [issue, setIssue] = useState<string | null>(null);
+  const issueId = useId();
   function closeEdit() { focusBack.current = true; setEditing(false); setIssue(null); }
-  useEffect(() => { if (!editing && focusBack.current) { focusBack.current = false; trigger.current?.focus(); } }, [editing]);
+  useEffect(() => { if (!editing && !busy && focusBack.current) { focusBack.current = false; trigger.current?.focus(); } }, [editing,busy]);
+  useEffect(()=>{ if (!canEdit) { setEditing(false); setIssue(null); } },[canEdit]);
 
   function startEdit() {
     if (!canEdit || busy) return;
@@ -93,6 +91,7 @@ function QuickEditRow({ fieldName, field, value, onSave, allowed, busy }: QuickE
               <select
                 aria-label={"Edit " + (field.label ?? fieldName)}
                 aria-invalid={Boolean(issue)}
+                aria-describedby={issue ? issueId : undefined}
                 disabled={saving || busy}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -103,24 +102,27 @@ function QuickEditRow({ fieldName, field, value, onSave, allowed, busy }: QuickE
                 <option value="true">True</option>
                 <option value="false">False</option>
               </select>
-            ) : field.type === "select" || field.type === "badge" ? (
+            ) : (field.type === "select" || field.type === "badge") && field.options?.length ? (
               <select
                 aria-label={"Edit " + (field.label ?? fieldName)}
                 aria-invalid={Boolean(issue)}
+                aria-describedby={issue ? issueId : undefined}
                 disabled={saving || busy}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 className="input-base flex-1"
                 autoFocus
               >
+                <option value="">— select —</option>
                 {(field.options ?? []).map((opt) => (
                   <option key={opt}>{opt}</option>
                 ))}
               </select>
-            ) : field.type === "textarea" || field.type === "json" || field.type === "markdown" ? (
+            ) : field.type === "textarea" || field.type === "richtext" || field.type === "markdown" ? (
               <textarea
                 aria-label={"Edit " + (field.label ?? fieldName)}
                 aria-invalid={Boolean(issue)}
+                aria-describedby={issue ? issueId : undefined}
                 disabled={saving || busy}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -131,11 +133,13 @@ function QuickEditRow({ fieldName, field, value, onSave, allowed, busy }: QuickE
               <input
                 aria-label={"Edit " + (field.label ?? fieldName)}
                 aria-invalid={Boolean(issue)}
+                aria-describedby={issue ? issueId : undefined}
                 disabled={saving || busy}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 type={field.type === "number" || field.type === "money" ? "number" : field.type === "email" ? "email" : "text"}
-                className="input-base flex-1"
+                step={field.type === "number" || field.type === "money" ? "any" : undefined}
+                className="input-base min-w-0 flex-1"
                 autoFocus
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void commitEdit(); } }}
               />
@@ -158,7 +162,7 @@ function QuickEditRow({ fieldName, field, value, onSave, allowed, busy }: QuickE
             >
               <X className="h-3.5 w-3.5" />
             </button>
-            {issue && <p role="alert" className="w-full text-xs text-red-600">{issue}</p>}
+            {issue && <p id={issueId} role="alert" className="w-full text-xs text-red-600">{issue}</p>}
           </div>
         ) : (
           <>
@@ -270,6 +274,7 @@ function DetailContent({resourceName,id}:{resourceName:string;id:string}) {
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : "Failed to run action");
     } finally {
+      mutation.current = false;
       setBusyAction(null);
     }
   }
@@ -289,7 +294,6 @@ function DetailContent({resourceName,id}:{resourceName:string;id:string}) {
       setSuccessMsg(`"${resource?.fields[fieldName]?.label ?? fieldName}" updated.`);
       router.refresh();
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Failed to save");
       throw saveError;
     } finally { mutation.current = false; setBusyAction(null); }
   }
@@ -307,12 +311,12 @@ function DetailContent({resourceName,id}:{resourceName:string;id:string}) {
 
   return (
     <>
-      <div className="mx-auto max-w-3xl space-y-5 animate-in">
+      <div className="mx-auto min-w-0 max-w-3xl space-y-5 animate-in">
         {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between stagger-1">
           <div className="flex items-center gap-3">
             <Link
-              href={`/resources/${resourceName}`}
+              href={`/resources/${encodeURIComponent(resourceName)}`}
               className="btn-ghost flex h-9 w-9 items-center justify-center p-0"
               aria-label="Back"
             >
@@ -322,10 +326,10 @@ function DetailContent({resourceName,id}:{resourceName:string;id:string}) {
               <p className="text-[11px] font-bold uppercase tracking-widest text-[#0ea5a4]">
                 {resource?.label ?? "Resource"}
               </p>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              <h1 className="break-all text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
                 {title}
               </h1>
-              <p className="mt-0.5 font-mono text-[11px] text-slate-400">id: {id}</p>
+              <p className="mt-0.5 break-all font-mono text-[11px] text-slate-400">id: {id}</p>
             </div>
           </div>
 
@@ -349,7 +353,7 @@ function DetailContent({resourceName,id}:{resourceName:string;id:string}) {
               : null}
             {record && resource?.permissions.update ? (
               <Link
-                href={`/resources/${resourceName}/${id}/edit`}
+                href={`/resources/${encodeURIComponent(resourceName)}/${encodeURIComponent(id)}/edit`}
                 className="btn-primary"
               >
                 <Pencil className="h-4 w-4" />

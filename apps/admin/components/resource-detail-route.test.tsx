@@ -49,3 +49,15 @@ it("validates quick edit and makes the edit trigger keyboard accessible",async()
  fireEvent.keyDown(editor,{key:"Escape"});
  expect(document.activeElement).toBe(view.getByRole("button",{name:"Edit count"}));
 });
+
+it("releases the shared mutation lock after an action and allows the next explicit action",async()=>{
+ grants.value=["posts.read","posts.archive"];
+ vi.mocked(api).mockResolvedValueOnce([meta]).mockResolvedValueOnce({id:"one",title:"First"}).mockResolvedValueOnce({id:"one",title:"Archived"}).mockResolvedValueOnce({id:"one",title:"Archived again"});
+ const view=render(<DetailPage/>);
+ await waitFor(()=>expect(view.getByRole("button",{name:"Archive"})).toBeTruthy());
+ fireEvent.click(view.getByRole("button",{name:"Archive"}));
+ await waitFor(()=>expect(view.getByText("Archived")).toBeTruthy());
+ fireEvent.click(view.getByRole("button",{name:"Archive"}));
+ await waitFor(()=>expect(view.getByText("Archived again")).toBeTruthy());
+ expect(api).toHaveBeenCalledTimes(4);
+});

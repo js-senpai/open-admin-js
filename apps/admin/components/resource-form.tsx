@@ -116,7 +116,6 @@ function RelationPicker({ field, value, onChange, disabled, controlId, errorId }
           aria-invalid={Boolean(errorId)}
           aria-describedby={errorId}
           aria-expanded={active}
-          aria-required={Boolean(field.required)}
           aria-controls={active ? controlId + "-options" : undefined}
           disabled={disabled || !relatedResource}
           onClick={() => { if (open) close(); else { setResult(null); setOpen(true); } }}
