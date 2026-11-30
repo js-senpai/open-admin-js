@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -121,6 +121,7 @@ export function ResourceTable({
   const [dragRowId, setDragRowId] = useState<string | null>(null);
   const [dragCol, setDragCol] = useState<string | null>(null);
   const mutationRef = useRef(false);
+  const inlineErrorId = useId();
   const [reorderBusy, setReorderBusy] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const restoreFocus = useRef<string | null>(null);
@@ -148,12 +149,12 @@ export function ResourceTable({
   }, [resource.name, rows, search, sort, pagination?.page]);
 
   useEffect(() => {
-    if (editingCurrent || !restoreFocus.current) return;
+    if (editingCurrent || busy || loading || !restoreFocus.current) return;
     const key = restoreFocus.current;
     restoreFocus.current = null;
     const buttons = tableRef.current?.querySelectorAll<HTMLButtonElement>("button[data-edit-key]");
     Array.from(buttons ?? []).find(button => button.dataset.editKey === key)?.focus();
-  }, [editingCurrent]);
+  }, [editingCurrent, busy, loading]);
 
   const fields = useMemo(() => {
     const map = new Map(listFieldEntries);
@@ -172,7 +173,7 @@ export function ResourceTable({
   const textClass = density === "compact" ? "text-xs" : "text-sm";
 
   function handleSort(name: string) {
-    if (!onSortChange) return;
+    if (!onSortChange || mutationRef.current) return;
     const field = resource.fields[name];
     if (!field?.sortable) return;
     if (sort?.field === name) {
@@ -354,13 +355,14 @@ export function ResourceTable({
             type="search"
             aria-label="Search records"
             maxLength={256}
+            disabled={busy}
             value={search}
-            onChange={(e) => onSearchChange?.(e.target.value)}
+            onChange={(e) => { if (!mutationRef.current) onSearchChange?.(e.target.value); }}
             className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
             placeholder={`Search ${resource.label.toLowerCase()}...`}
           />
           {search && (
-            <button type="button" onClick={() => onSearchChange?.("")} className="text-xs text-slate-400 hover:text-slate-600">
+            <button type="button" disabled={busy} onClick={() => { if (!mutationRef.current) onSearchChange?.(""); }} className="text-xs text-slate-400 hover:text-slate-600">
               Clear
             </button>
           )}
@@ -411,6 +413,10 @@ export function ResourceTable({
               </button>
             ))}
         </div>
+      )}
+
+      {onRefresh && !error && (
+        <button type="button" disabled={actionsDisabled} className="btn-ghost" onClick={() => { if (!mutationRef.current) void onRefresh(); }}>Refresh records</button>
       )}
 
       {tableMessage && (
@@ -521,8 +527,8 @@ export function ResourceTable({
                       )}
                       {fields.map(([name, field]) => {
                         const key = JSON.stringify([rowId, name]);
-                        const current = editingCurrent?.rowId === rowId && editingCurrent.field === name ? editingCurrent : null;
                         const editable = canInlineEdit(field, canUpdate) && typeof row.id === "string" && Boolean(row.id);
+                        const current = editable && editingCurrent?.rowId === rowId && editingCurrent.field === name ? editingCurrent : null;
                         const cellEdit = () => {
                           if (!editable || mutationRef.current || actionsDisabled || editingCurrent) return;
                           setEditingRows(rows);
@@ -540,13 +546,15 @@ export function ResourceTable({
                                   const props = {
                                     "aria-label": "Edit " + name,
                                     "aria-invalid": Boolean(inlineError),
+                                    "aria-describedby": inlineError ? inlineErrorId : undefined,
                                     autoFocus: true,
                                     disabled: Boolean(inlineBusy),
                                     className: "input-base max-w-[14rem] py-1 text-xs",
                                     value: current.value,
                                     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+                                      const value = e.target.value;
                                       setInlineError(null);
-                                      setEditing(previous => previous ? { ...previous, value: e.target.value } : previous);
+                                      setEditing(previous => previous ? { ...previous, value } : previous);
                                     },
                                     onKeyDown: (e: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => {
                                       if (e.key === "Enter") { e.preventDefault(); void saveInline(rowId, name, current.value, field); }
@@ -557,7 +565,7 @@ export function ResourceTable({
                                   if ((field.type === "select" || field.type === "badge") && field.options?.length) return <select {...props}><option value="">— select —</option>{field.options.map(option => <option key={option} value={option}>{option}</option>)}</select>;
                                   return <input {...props} type={field.type === "number" ? "number" : "text"} step={field.type === "number" ? "any" : undefined} />;
                                 })()}
-                                {inlineError && <p role="alert" className="text-xs text-red-600">{inlineError}</p>}
+                                {inlineError && <p id={inlineErrorId} role="alert" className="text-xs text-red-600">{inlineError}</p>}
                                 <div className="flex gap-1">
                                   <button type="button" className="btn-primary px-2 py-1 text-xs" disabled={Boolean(inlineBusy)} onClick={() => void saveInline(rowId, name, current.value, field)}>{inlineBusy ? "Saving…" : "Save"}</button>
                                   <button type="button" className="btn-ghost px-2 py-1 text-xs" disabled={Boolean(inlineBusy)} onClick={() => { if (!mutationRef.current) closeInline(rowId, name); }}>Cancel</button>
@@ -611,8 +619,8 @@ export function ResourceTable({
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                disabled={pagination.page <= 1}
-                onClick={() => onPageChange?.(pagination.page - 1)}
+                disabled={busy || pagination.page <= 1}
+                onClick={() => { if (!mutationRef.current) onPageChange?.(pagination.page - 1); }}
                 className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
                 aria-label="Previous page"
               >
@@ -624,7 +632,9 @@ export function ResourceTable({
                   <button
                     key={p}
                     type="button"
-                    onClick={() => onPageChange?.(p)}
+                    disabled={busy}
+                    aria-current={p === pagination.page ? "page" : undefined}
+                    onClick={() => { if (!mutationRef.current) onPageChange?.(p); }}
                     className={`flex h-7 w-7 items-center justify-center rounded-lg text-xs font-semibold transition ${
                       p === pagination.page
                         ? "bg-[#426b1d] text-white shadow-[0_2px_6px_rgba(66,107,29,0.35)]"
@@ -637,8 +647,8 @@ export function ResourceTable({
               })}
               <button
                 type="button"
-                disabled={pagination.page >= pagination.pages}
-                onClick={() => onPageChange?.(pagination.page + 1)}
+                disabled={busy || pagination.page >= pagination.pages}
+                onClick={() => { if (!mutationRef.current) onPageChange?.(pagination.page + 1); }}
                 className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
                 aria-label="Next page"
               >

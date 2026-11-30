@@ -64,3 +64,17 @@ it("discards an edit when rows change and does not show empty success on failed 
   fireEvent.click(view.getByRole("button", { name: "Retry" }));
   expect(refresh).toHaveBeenCalledTimes(1);
 });
+
+it("blocks competing mutation and navigation controls during an inline save", async () => {
+  let finish!: (value: unknown) => void;
+  vi.mocked(api).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const view = render(<ResourceTable resource={{...resource, permissions: {update:"posts.update",delete:"posts.delete"}}} rows={rows} pagination={{page:1,limit:20,total:40,pages:2}} />);
+  open(view);
+  fireEvent.change(view.getByLabelText("Edit title"), { target: { value: "Updated" } });
+  fireEvent.click(view.getByRole("button", {name:"Save"}));
+  for (const control of [view.getByRole("searchbox"), view.getByRole("button", {name:"Next page"}), view.getByLabelText("Select all on this page"), view.getByRole("button",{name:"Edit count for row1"})]) {
+    expect((control as HTMLButtonElement | HTMLInputElement).disabled).toBe(true);
+  }
+  await act(async () => { finish({}); });
+  expect(api).toHaveBeenCalledTimes(1);
+});

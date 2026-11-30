@@ -42,3 +42,16 @@ it("never requests records for a missing resource", async () => {
   await waitFor(() => expect(view.getByRole("alert").textContent).toContain("Resource not found"));
   expect(api).toHaveBeenCalledTimes(1);
 });
+
+it("does not reuse a previous query result when returning to that query", async () => {
+  let finish!: (value: unknown) => void;
+  vi.mocked(api).mockResolvedValueOnce([meta]).mockResolvedValueOnce(result("initial")).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const view = render(<ResourcePage />);
+  await waitFor(() => expect(view.getByTestId("rows").textContent).toBe("initial"));
+  fireEvent.change(view.getByLabelText("Search"), { target: { value: "other" } });
+  fireEvent.change(view.getByLabelText("Search"), { target: { value: "" } });
+  expect(view.getByTestId("rows").textContent).toBe("");
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(3));
+  await act(async () => { finish(result("reloaded")); });
+  expect(view.getByTestId("rows").textContent).toBe("reloaded");
+});

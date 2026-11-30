@@ -45,11 +45,11 @@ function ResourceList({ resource }: { resource: ResourceMeta }) {
     resource={resource}
     rows={current?.data?.data ?? EMPTY_ROWS}
     search={query.search}
-    onSearchChange={value => setQuery(previous => ({ ...previous, search: value.slice(0, 256), page: 1 }))}
+    onSearchChange={value => { setQuery(previous => ({ ...previous, search: value.slice(0, 256), page: 1 })); refresh(); }}
     sort={query.sort}
-    onSortChange={sort => setQuery(previous => ({ ...previous, sort, page: 1 }))}
+    onSortChange={sort => { setQuery(previous => ({ ...previous, sort, page: 1 })); refresh(); }}
     pagination={current?.data?.meta}
-    onPageChange={page => setQuery(previous => ({ ...previous, page: Math.max(1, page) }))}
+    onPageChange={page => { setQuery(previous => ({ ...previous, page: Math.max(1, page) })); refresh(); }}
     loading={!current}
     error={current?.error}
     onRefresh={refresh}
