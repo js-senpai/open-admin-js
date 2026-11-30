@@ -91,6 +91,12 @@
         "apps/admin/components/resource-table.test.tsx",
         "apps/admin/components/resource-detail-route.test.tsx"
       ]
+    },
+    {
+      "id": "AC-13",
+      "tests": [
+        "scripts/installed-smoke.mjs"
+      ]
     }
   ]
 }

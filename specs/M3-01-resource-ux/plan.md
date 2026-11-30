@@ -14,3 +14,5 @@
 8. Constrain selection and bulk results to the current snapshot, report partial/unknown outcomes, refresh without replay, and share strict canonical page reorder validation between drag and native movement controls.
 
 9. Project declared capabilities against existing shell effective grants; fail closed for writes, fence detail route, add native keyboard sort and mobile wrapping, and protect quick edit and destructive actions.
+
+10. Extend the existing installed Playwright journey inside its existing browser context, use disposable fixture records and a separate viewer context, collect populated desktop/mobile screenshot artifacts, assert behavior and clean up fixtures. Keep the economical draft workflow unchanged.

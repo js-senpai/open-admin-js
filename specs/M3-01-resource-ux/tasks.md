@@ -22,3 +22,6 @@
 
 - [x] Implement grant-aware resource UI and responsive keyboard improvements (AC-11/12)
 - [ ] Verify scoped grant/accessibility and browser/mobile tests
+
+- [ ] Extend installed Playwright resource journeys (AC-13)
+- [ ] Run exact candidate installed smoke and inspect screenshots at review checkpoint
