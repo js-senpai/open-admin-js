@@ -2,6 +2,8 @@
 
 ## Unreleased (RC2 candidate)
 
+- Admin resource tables: explicit keyboard/button inline saves with validation and single-flight protection, sensitive column filtering, bounded debounced list search, stale response cancellation and explicit read retry.
+
 - Admin relation pickers: bounded debounced reads, stale-response fencing, explicit retry/empty states, native clear and keyboard focus.
 
 - CI: defer expensive matrices and duplicate diagnostics on draft PR updates, preserve full review/main/release checks and cancel superseded PR runs.

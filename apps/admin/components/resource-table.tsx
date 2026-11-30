@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { ResourceMeta } from "../lib/api";
 import { api } from "../lib/api";
+import { buildFormPayload, normalizeValue } from "../lib/resource-form-payload";
 import { loadColumnOrder, loadDensity, saveColumnOrder, saveDensity, type TableDensity } from "../lib/resource-table-prefs";
 
 export type SortState = { field: string; dir: "asc" | "desc" } | null;
@@ -81,8 +82,12 @@ function SortIcon({ field, sort }: { field: string; sort?: SortState }) {
     : <ArrowDown className="h-3 w-3 text-[#426b1d]" />;
 }
 
+function visibleColumn(field: ResourceMeta["fields"][string]) {
+  return field.list !== false && !field.sensitive && !["hidden", "password"].includes(field.type);
+}
+
 function canInlineEdit(field: ResourceMeta["fields"][string], canUpdate: boolean): boolean {
-  if (!canUpdate || field.edit === false || field.sensitive) return false;
+  if (!canUpdate || field.edit === false || !visibleColumn(field)) return false;
   return ["text", "number", "boolean", "select", "badge"].includes(field.type);
 }
 
@@ -101,7 +106,7 @@ export function ResourceTable({
 }: Props) {
   const canUpdate = Boolean(resource.permissions.update);
   const listFieldEntries = useMemo(
-    () => Object.entries(resource.fields).filter(([, f]) => f.list !== false).slice(0, 12) as FieldEntry[],
+    () => Object.entries(resource.fields).filter(([, f]) => visibleColumn(f)).slice(0, 12) as FieldEntry[],
     [resource.fields]
   );
   const defaultColumnKeys = useMemo(() => listFieldEntries.map(([n]) => n), [listFieldEntries]);
@@ -115,9 +120,18 @@ export function ResourceTable({
   const [editing, setEditing] = useState<{ rowId: string; field: string; value: string } | null>(null);
   const [dragRowId, setDragRowId] = useState<string | null>(null);
   const [dragCol, setDragCol] = useState<string | null>(null);
+  const mutationRef = useRef(false);
+  const [reorderBusy, setReorderBusy] = useState(false);
+  const [inlineError, setInlineError] = useState<string | null>(null);
+  const restoreFocus = useRef<string | null>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const [editingRows, setEditingRows] = useState<typeof rows | null>(null);
+  const editingCurrent = editingRows === rows && !loading && !error ? editing : null;
+  const busy = Boolean(inlineBusy || bulkBusy || reorderBusy);
+  const actionsDisabled = busy || loading || Boolean(error);
 
   const listReorderEnabled =
-    resource.fields.order?.type === "number" && resource.fields.order.list !== false && canUpdate;
+    resource.fields.order?.type === "number" && canInlineEdit(resource.fields.order, canUpdate);
   const bulkEnabled =
     Boolean(resource.permissions.delete) || Boolean(resource.actions && Object.keys(resource.actions).length > 0);
 
@@ -128,14 +142,25 @@ export function ResourceTable({
 
   useEffect(() => {
     setSelected(new Set());
+    setEditing(null);
+    setInlineError(null);
+    setDragRowId(null);
   }, [resource.name, rows, search, sort, pagination?.page]);
+
+  useEffect(() => {
+    if (editingCurrent || !restoreFocus.current) return;
+    const key = restoreFocus.current;
+    restoreFocus.current = null;
+    const buttons = tableRef.current?.querySelectorAll<HTMLButtonElement>("button[data-edit-key]");
+    Array.from(buttons ?? []).find(button => button.dataset.editKey === key)?.focus();
+  }, [editingCurrent]);
 
   const fields = useMemo(() => {
     const map = new Map(listFieldEntries);
     const ordered: FieldEntry[] = [];
     for (const key of columnOrder) {
-      const f = resource.fields[key];
-      if (f && f.list !== false) ordered.push([key, f]);
+      const f = map.get(key);
+      if (f && !ordered.some(([name]) => name === key)) ordered.push([key, f]);
     }
     for (const [k, f] of listFieldEntries) {
       if (!ordered.some(([n]) => n === k)) ordered.push([k, f]);
@@ -177,6 +202,9 @@ export function ResourceTable({
 
   const persistReorder = useCallback(
     async (orderedIds: string[]) => {
+      if (mutationRef.current || loading || error || editingCurrent) return;
+      mutationRef.current = true;
+      setReorderBusy(true);
       const base =
         pagination && pagination.limit ? Math.max(0, (pagination.page - 1) * pagination.limit) : 0;
       try {
@@ -188,16 +216,16 @@ export function ResourceTable({
         await onRefresh?.();
       } catch (e) {
         setTableMessage(e instanceof Error ? e.message : "Reorder failed");
-      }
+      } finally { mutationRef.current = false; setReorderBusy(false); }
     },
-    [resource.name, pagination, onRefresh]
+    [resource.name, pagination, onRefresh, loading, error, editingCurrent]
   );
 
-  const onRowDragStart = (id: string) => setDragRowId(id);
+  const onRowDragStart = (id: string) => { if (!actionsDisabled && !editingCurrent) setDragRowId(id); };
   const onRowDragEnd = () => setDragRowId(null);
 
   const onRowDrop = (targetId: string) => {
-    if (!listReorderEnabled || !dragRowId || dragRowId === targetId) return;
+    if (!listReorderEnabled || actionsDisabled || editingCurrent || !dragRowId || dragRowId === targetId) return;
     const ids = rows.map((r) => String(r.id));
     const from = ids.indexOf(dragRowId);
     const to = ids.indexOf(targetId);
@@ -213,7 +241,8 @@ export function ResourceTable({
 
   const runBulkAction = async (action: string) => {
     const ids = [...selected];
-    if (!ids.length) return;
+    if (!ids.length || mutationRef.current || loading || error || editingCurrent) return;
+    mutationRef.current = true;
     setBulkBusy(true);
     setTableMessage(null);
     try {
@@ -231,32 +260,40 @@ export function ResourceTable({
     } catch (e) {
       setTableMessage(e instanceof Error ? e.message : "Bulk action failed");
     } finally {
+      mutationRef.current = false;
       setBulkBusy(false);
     }
   };
 
+  function closeInline(rowId: string, name: string) {
+    restoreFocus.current = JSON.stringify([rowId, name]);
+    setEditing(null);
+    setInlineError(null);
+  }
+
   const saveInline = async (rowId: string, fieldName: string, raw: string, field: ResourceMeta["fields"][string]) => {
-    let value: unknown = raw;
-    if (field.type === "number") {
-      const n = Number(raw);
-      if (Number.isNaN(n)) {
-        setTableMessage("Invalid number");
-        return;
-      }
-      value = n;
-    } else if (field.type === "boolean") value = raw === "true" || raw === "1";
-    setInlineBusy(`${rowId}:${fieldName}`);
-    setTableMessage(null);
+    if (mutationRef.current || !editingCurrent || editingCurrent.rowId !== rowId || editingCurrent.field !== fieldName ||
+        !canInlineEdit(field, canUpdate)) return;
+    const row = rows.find(item => String(item.id ?? "") === rowId);
+    if (!row) return;
+    const result = buildFormPayload({ [fieldName]: field }, "edit", { [fieldName]: raw }, row);
+    const issue = result.errors[fieldName]?.[0];
+    if (issue) { setInlineError(issue); return; }
+    if (!Object.keys(result.payload).length) { closeInline(rowId, fieldName); return; }
+    mutationRef.current = true;
+    setInlineBusy(JSON.stringify([rowId, fieldName]));
+    setInlineError(null);
     try {
-      await api(`/admin/resources/${resource.name}/${rowId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ [fieldName]: value })
+      await api("/admin/resources/" + encodeURIComponent(resource.name) + "/" + encodeURIComponent(rowId), {
+        method: "PATCH", body: JSON.stringify(result.payload)
       });
-      setEditing(null);
-      await onRefresh?.();
+      closeInline(rowId, fieldName);
+      try { await onRefresh?.(); }
+      catch { setTableMessage("Saved, but could not refresh records. Refresh the list before editing again."); }
     } catch (e) {
-      setTableMessage(e instanceof Error ? e.message : "Update failed");
+      setInlineError((e instanceof Error ? e.message : "Update failed") + ". Check the record before retrying.");
     } finally {
+      mutationRef.current = false;
       setInlineBusy(null);
     }
   };
@@ -288,7 +325,7 @@ export function ResourceTable({
   const extraCols = (bulkEnabled ? 1 : 0) + (listReorderEnabled ? 1 : 0) + 1;
 
   return (
-    <div className="space-y-5">
+    <div ref={tableRef} className="space-y-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between animate-in stagger-1">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-widest text-[#426b1d]">Resource</p>
@@ -314,6 +351,9 @@ export function ResourceTable({
         <div className="flex min-w-[200px] flex-1 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] transition-all focus-within:border-[#426b1d] focus-within:shadow-[0_0_0_3px_rgba(66,107,29,0.1)] dark:border-slate-700 dark:bg-slate-900">
           <Search className="h-4 w-4 shrink-0 text-slate-400" />
           <input
+            type="search"
+            aria-label="Search records"
+            maxLength={256}
             value={search}
             onChange={(e) => onSearchChange?.(e.target.value)}
             className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
@@ -342,7 +382,7 @@ export function ResourceTable({
           {resource.permissions.delete && (
             <button
               type="button"
-              disabled={bulkBusy}
+              disabled={actionsDisabled || Boolean(editingCurrent)}
               className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:bg-slate-900 dark:text-red-400"
               onClick={() => {
                 if (typeof window !== "undefined" && !window.confirm(`Delete ${selected.size} record(s)?`)) return;
@@ -358,7 +398,7 @@ export function ResourceTable({
               <button
                 key={key}
                 type="button"
-                disabled={bulkBusy}
+                disabled={actionsDisabled || Boolean(editingCurrent)}
                 className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
                 onClick={() => {
                   if (action.confirm && typeof window !== "undefined" && !window.confirm(`Run “${action.label}” on ${selected.size} row(s)?`)) {
@@ -374,21 +414,22 @@ export function ResourceTable({
       )}
 
       {tableMessage && (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">
+        <div role="status" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">
           {tableMessage}
         </div>
       )}
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 fade-in">
+        <div role="alert" className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 fade-in">
           <div className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
-          {error}
+          <span>{error}</span>
+          {onRefresh && <button type="button" className="btn-ghost ml-auto" onClick={() => void onRefresh()}>Retry</button>}
         </div>
       )}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04),0_8px_24px_rgba(0,0,0,0.04)] animate-in stagger-3 dark:border-slate-700 dark:bg-slate-900">
         <div className="overflow-x-auto">
-          <table className={`w-full text-left ${textClass}`}>
+          <table aria-busy={loading || busy} className={`w-full text-left ${textClass}`}>
             <thead className="border-b border-slate-100 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/50">
               <tr>
                 {listReorderEnabled && (
@@ -400,6 +441,7 @@ export function ResourceTable({
                       type="checkbox"
                       className="rounded border-slate-300"
                       checked={rows.length > 0 && rows.every((r) => selected.has(String(r.id)))}
+                      disabled={actionsDisabled || Boolean(editingCurrent)}
                       onChange={toggleSelectAllOnPage}
                       aria-label="Select all on this page"
                     />
@@ -442,6 +484,8 @@ export function ResourceTable({
                     cols={fields.length + (bulkEnabled ? 1 : 0) + (listReorderEnabled ? 1 : 0)}
                   />
                 ))
+              ) : error ? (
+                <tr><td colSpan={fields.length + extraCols} className="px-4 py-8 text-center text-sm text-slate-500">Records unavailable</td></tr>
               ) : rows.length > 0 ? (
                 rows.map((row, index) => {
                   const rowId = String(row.id ?? index);
@@ -455,7 +499,7 @@ export function ResourceTable({
                       {listReorderEnabled && (
                         <td
                           className={`${padClass} w-8 cursor-grab text-slate-400`}
-                          draggable
+                          draggable={!actionsDisabled && !editingCurrent}
                           onDragStart={() => onRowDragStart(rowId)}
                           onDragEnd={() => onRowDragEnd()}
                           title="Drag to reorder"
@@ -469,98 +513,61 @@ export function ResourceTable({
                             type="checkbox"
                             className="rounded border-slate-300"
                             checked={selected.has(rowId)}
+                            disabled={actionsDisabled || Boolean(editingCurrent)}
                             onChange={() => toggleSelect(rowId)}
                             aria-label={`Select row ${rowId}`}
                           />
                         </td>
                       )}
                       {fields.map(([name, field]) => {
-                        const showEdit =
-                          editing?.rowId === rowId && editing.field === name && canInlineEdit(field, canUpdate);
-                        const busy = inlineBusy === `${rowId}:${name}`;
+                        const key = JSON.stringify([rowId, name]);
+                        const current = editingCurrent?.rowId === rowId && editingCurrent.field === name ? editingCurrent : null;
+                        const editable = canInlineEdit(field, canUpdate) && typeof row.id === "string" && Boolean(row.id);
                         const cellEdit = () => {
-                          if (!canInlineEdit(field, canUpdate) || busy) return;
-                          setEditing({
-                            rowId,
-                            field: name,
-                            value: String(row[name] ?? "")
-                          });
+                          if (!editable || mutationRef.current || actionsDisabled || editingCurrent) return;
+                          setEditingRows(rows);
+                          setInlineError(null);
+                          setEditing({ rowId, field: name, value: normalizeValue(row[name], field.type) });
                         };
+                        const display = field.type === "badge" || name === "status"
+                          ? <span className={statusBadgeClass(format(row[name], field.type))}>{format(row[name], field.type)}</span>
+                          : <span className="line-clamp-1 block max-w-[220px]">{format(row[name], field.type)}</span>;
                         return (
-                          <td
-                            key={name}
-                            className={`${padClass} text-slate-700 dark:text-slate-300 ${canInlineEdit(field, canUpdate) ? "cursor-cell" : ""}`}
-                            onDoubleClick={cellEdit}
-                          >
-                            {showEdit ? (
-                              <div className="flex items-center gap-1">
-                                {field.type === "boolean" ? (
-                                  <select
-                                    autoFocus
-                                    className="input-base max-w-[10rem] py-1 text-xs"
-                                    value={editing.value === "true" || editing.value === "1" ? "true" : "false"}
-                                    onChange={(e) =>
-                                      setEditing((prev) => (prev ? { ...prev, value: e.target.value } : prev))
+                          <td key={name} className={padClass + " text-slate-700 dark:text-slate-300"}>
+                            {current ? (
+                              <div className="min-w-[9rem] space-y-1">
+                                {(() => {
+                                  const props = {
+                                    "aria-label": "Edit " + name,
+                                    "aria-invalid": Boolean(inlineError),
+                                    autoFocus: true,
+                                    disabled: Boolean(inlineBusy),
+                                    className: "input-base max-w-[14rem] py-1 text-xs",
+                                    value: current.value,
+                                    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+                                      setInlineError(null);
+                                      setEditing(previous => previous ? { ...previous, value: e.target.value } : previous);
+                                    },
+                                    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => {
+                                      if (e.key === "Enter") { e.preventDefault(); void saveInline(rowId, name, current.value, field); }
+                                      if (e.key === "Escape" && !mutationRef.current) { e.preventDefault(); closeInline(rowId, name); }
                                     }
-                                    onBlur={() =>
-                                      void saveInline(rowId, name, editing.value === "true" ? "true" : "false", field)
-                                    }
-                                    onKeyDown={(e) => {
-                                      if (e.key === "Enter") {
-                                        void saveInline(rowId, name, editing.value === "true" ? "true" : "false", field);
-                                      }
-                                      if (e.key === "Escape") setEditing(null);
-                                    }}
-                                  >
-                                    <option value="true">Yes</option>
-                                    <option value="false">No</option>
-                                  </select>
-                                ) : field.type === "select" || (field.type === "badge" && (field.options?.length ?? 0) > 0) ? (
-                                  <select
-                                    autoFocus
-                                    className="input-base max-w-[12rem] py-1 text-xs"
-                                    value={editing.value}
-                                    onChange={(e) =>
-                                      setEditing((prev) => (prev ? { ...prev, value: e.target.value } : prev))
-                                    }
-                                    onBlur={() => void saveInline(rowId, name, editing.value, field)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === "Enter") void saveInline(rowId, name, editing.value, field);
-                                      if (e.key === "Escape") setEditing(null);
-                                    }}
-                                  >
-                                    {(field.options ?? []).map((opt) => (
-                                      <option key={opt} value={opt}>
-                                        {opt}
-                                      </option>
-                                    ))}
-                                  </select>
-                                ) : (
-                                  <input
-                                    autoFocus
-                                    className="input-base max-w-[14rem] py-1 text-xs"
-                                    type={field.type === "number" ? "number" : "text"}
-                                    value={editing.value}
-                                    onChange={(e) =>
-                                      setEditing((prev) => (prev ? { ...prev, value: e.target.value } : prev))
-                                    }
-                                    onBlur={() => void saveInline(rowId, name, editing.value, field)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === "Enter") void saveInline(rowId, name, editing.value, field);
-                                      if (e.key === "Escape") setEditing(null);
-                                    }}
-                                  />
-                                )}
+                                  };
+                                  if (field.type === "boolean") return <select {...props}><option value="">— select —</option><option value="true">Yes</option><option value="false">No</option></select>;
+                                  if ((field.type === "select" || field.type === "badge") && field.options?.length) return <select {...props}><option value="">— select —</option>{field.options.map(option => <option key={option} value={option}>{option}</option>)}</select>;
+                                  return <input {...props} type={field.type === "number" ? "number" : "text"} step={field.type === "number" ? "any" : undefined} />;
+                                })()}
+                                {inlineError && <p role="alert" className="text-xs text-red-600">{inlineError}</p>}
+                                <div className="flex gap-1">
+                                  <button type="button" className="btn-primary px-2 py-1 text-xs" disabled={Boolean(inlineBusy)} onClick={() => void saveInline(rowId, name, current.value, field)}>{inlineBusy ? "Saving…" : "Save"}</button>
+                                  <button type="button" className="btn-ghost px-2 py-1 text-xs" disabled={Boolean(inlineBusy)} onClick={() => { if (!mutationRef.current) closeInline(rowId, name); }}>Cancel</button>
+                                </div>
                               </div>
-                            ) : field.type === "badge" || name === "status" ? (
-                              <span className={statusBadgeClass(format(row[name], field.type))}>
-                                {format(row[name], field.type)}
-                              </span>
-                            ) : (
-                              <span className="line-clamp-1 block max-w-[220px]">
-                                {busy ? "…" : format(row[name], field.type)}
-                              </span>
-                            )}
+                            ) : editable ? (
+                              <button type="button" data-edit-key={key} aria-label={"Edit " + name + " for " + rowId}
+                                disabled={actionsDisabled || Boolean(editingCurrent)} onClick={cellEdit}
+                                className="max-w-full rounded text-left hover:underline disabled:no-underline">{display}</button>
+                            ) : display}
                           </td>
                         );
                       })}

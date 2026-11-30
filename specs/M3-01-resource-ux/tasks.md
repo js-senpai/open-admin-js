@@ -9,4 +9,5 @@
 - [x] Implement bounded relation picker, stale response fencing, read retry and keyboard behavior
 - [ ] Verify relation regressions in CI
 
-- [ ] Implement and verify explicit inline edit and fenced resource list reads (AC-05/06)
+- [x] Implement explicit inline edit and fenced resource list reads (AC-05/06)
+- [ ] Verify inline/table/list regressions and installed browser acceptance

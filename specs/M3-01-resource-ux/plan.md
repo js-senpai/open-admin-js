@@ -6,3 +6,5 @@
 4. Verify scoped tests and installed browser flows; then table and relation follow-ups.
 
 5. Fix previous CI's erased field type; implement bounded relation reads, stale-result fencing and accessible popover controls.
+
+6. Explicit inline save with synchronous shared mutation guard, field validation, focus restoration and no blur write. Scope list reads by resource/query/revision, debounce bounded search and expose read failure/retry.
