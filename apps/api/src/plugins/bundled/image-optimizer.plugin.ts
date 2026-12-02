@@ -8,13 +8,8 @@ export const imageOptimizerBundledPlugin: OpenAdminPlugin = {
     registerSurface({
       media: {
         transform(ctx) {
-          if (!ctx.mimeType.startsWith("image/")) return ctx;
-          const filename = ctx.filename.replace(/\.(png|jpe?g|webp)$/i, "") + ".webp";
-          return {
-            ...ctx,
-            filename,
-            mimeType: "image/webp"
-          };
+          // Demo only: a real encoder must change the bytes before changing MIME or extension.
+          return ctx;
         }
       }
     });

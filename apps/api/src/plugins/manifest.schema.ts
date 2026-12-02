@@ -14,7 +14,7 @@ const capabilitySchema = z.enum([
 
 export const pluginManifestEntrySchema = z
   .object({
-    id: z.string().min(1),
+    id: z.string().min(1).refine(id => id !== "core", "Reserved plugin source"),
     enabled: z.boolean().optional().default(true),
     trustMode: z.enum(["trusted", "sandboxed"]).optional().default("trusted"),
     capabilities: z.array(capabilitySchema).optional().default([]),
@@ -52,7 +52,18 @@ export const pluginManifestSchema = z
     version: z.literal(1),
     plugins: z.array(pluginManifestEntrySchema)
   })
-  .strict();
+  .strict()
+  .superRefine((manifest, ctx) => {
+    const ids = new Set<string>();
+    manifest.plugins.forEach((entry, index) => {
+      if (ids.has(entry.id)) ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["plugins", index, "id"],
+        message: "Duplicate plugin id"
+      });
+      ids.add(entry.id);
+    });
+  });
 
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 export type PluginManifestEntry = z.infer<typeof pluginManifestEntrySchema>;

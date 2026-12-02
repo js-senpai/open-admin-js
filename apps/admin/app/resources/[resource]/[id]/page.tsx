@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Pencil, Save, Trash2, X, Zap } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Loader2, Pencil, Save, Trash2, X, Zap } from "lucide-react";
 import { AppShell } from "../../../../components/app-shell";
+import { useResourceAccess } from "../../../../components/resource-access-context";
+import { buildFormPayload, normalizeValue } from "../../../../lib/resource-form-payload";
 import { api, type ResourceMeta } from "../../../../lib/api";
 
 // ──────────────────────────────────────────────
@@ -29,54 +31,6 @@ function statusBadgeClass(value: string) {
 }
 
 // ──────────────────────────────────────────────
-// Delete confirmation modal
-// ──────────────────────────────────────────────
-
-function DeleteModal({
-  resourceLabel,
-  onConfirm,
-  onCancel,
-  busy,
-}: {
-  resourceLabel: string;
-  onConfirm: () => void;
-  onCancel: () => void;
-  busy: boolean;
-}) {
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => cancelRef.current?.focus(), []);
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-100">
-            <AlertTriangle className="h-5 w-5 text-red-600" />
-          </div>
-          <div>
-            <h2 className="font-bold text-slate-900 dark:text-slate-100">Delete {resourceLabel}</h2>
-            <p className="mt-0.5 text-sm text-slate-500">This action cannot be undone.</p>
-          </div>
-        </div>
-        <div className="mt-6 flex justify-end gap-2">
-          <button ref={cancelRef} type="button" onClick={onCancel} className="btn-ghost" disabled={busy}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={busy}
-            className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-red-700 disabled:opacity-60"
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-            {busy ? "Deleting…" : "Delete"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ──────────────────────────────────────────────
 // Quick-edit row
 // ──────────────────────────────────────────────
 
@@ -85,68 +39,91 @@ type QuickEditRowProps = {
   field: ResourceMeta["fields"][string];
   value: unknown;
   onSave: (name: string, newValue: unknown) => Promise<void>;
+  allowed: boolean;
+  busy: boolean;
 };
 
-function QuickEditRow({ fieldName, field, value, onSave }: QuickEditRowProps) {
+function QuickEditRow({ fieldName, field, value, onSave, allowed, busy }: QuickEditRowProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const canEdit = field.edit !== false && !["id", "hidden", "computed"].includes(field.type);
+  const canEdit = allowed && field.edit !== false && !field.sensitive && ["text","textarea","richtext","markdown","email","url","slug","number","money","decimal","boolean","select","badge","color"].includes(field.type);
+  const savingRef = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const focusBack = useRef(false);
+  const [issue, setIssue] = useState<string | null>(null);
+  const issueId = useId();
+  function closeEdit() { focusBack.current = true; setEditing(false); setIssue(null); }
+  useEffect(() => { if (!editing && !busy && focusBack.current) { focusBack.current = false; trigger.current?.focus(); } }, [editing,busy]);
+  useEffect(()=>{ if (!canEdit) { setEditing(false); setIssue(null); } },[canEdit]);
 
   function startEdit() {
-    if (!canEdit) return;
-    const str = value == null ? "" : typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
-    setDraft(str);
+    if (!canEdit || busy) return;
+    setIssue(null);
+    setDraft(normalizeValue(value, field.type));
     setEditing(true);
   }
 
   async function commitEdit() {
+    if (savingRef.current || !canEdit || busy) return;
+    const result = buildFormPayload({[fieldName]:field},"edit",{[fieldName]:draft},{[fieldName]:value});
+    if (result.errors[fieldName]?.length) { setIssue(result.errors[fieldName]!.join(", ")); return; }
+    if (!Object.hasOwn(result.payload,fieldName)) { closeEdit(); return; }
+    savingRef.current = true;
     setSaving(true);
-    try {
-      let parsed: unknown = draft;
-      if (field.type === "number" || field.type === "money") parsed = draft === "" ? null : Number(draft);
-      else if (field.type === "boolean") parsed = draft === "true";
-      else if (field.type === "json") { try { parsed = JSON.parse(draft); } catch { /* keep string */ } }
-      await onSave(fieldName, parsed);
-      setEditing(false);
-    } finally {
-      setSaving(false);
-    }
+    setIssue(null);
+    try { await onSave(fieldName,result.payload[fieldName]); closeEdit(); }
+    catch { setIssue("Save failed. Review the record before retrying."); }
+    finally { savingRef.current = false; setSaving(false); }
   }
 
   const displayValue = formatValue(value, field.type);
   const isStatus = field.type === "badge" || fieldName === "status";
 
   return (
-    <div className="group flex items-start gap-4 rounded-xl px-4 py-3.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50">
-      <dt className="w-40 shrink-0 text-sm font-medium text-slate-500 dark:text-slate-400">{field.label ?? fieldName}</dt>
-      <dd className="flex min-w-0 flex-1 items-start gap-2">
-        {editing ? (
-          <div className="flex flex-1 items-center gap-2">
+    <div className="group flex flex-col items-start gap-2 sm:flex-row sm:gap-4 rounded-xl px-4 py-3.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50">
+      <dt className="w-full sm:w-40 shrink-0 break-words text-sm font-medium text-slate-500 dark:text-slate-400">{field.label ?? fieldName}</dt>
+      <dd className="flex w-full min-w-0 flex-1 items-start gap-2">
+        {editing && canEdit ? (
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2" onKeyDown={e=>{if(e.key==="Escape"&&!savingRef.current){e.preventDefault();closeEdit();}}}>
             {field.type === "boolean" ? (
               <select
+                aria-label={"Edit " + (field.label ?? fieldName)}
+                aria-invalid={Boolean(issue)}
+                aria-describedby={issue ? issueId : undefined}
+                disabled={saving || busy}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 className="input-base flex-1"
                 autoFocus
               >
+                <option value="">— select —</option>
                 <option value="true">True</option>
                 <option value="false">False</option>
               </select>
-            ) : field.type === "select" || field.type === "badge" ? (
+            ) : (field.type === "select" || field.type === "badge") && field.options?.length ? (
               <select
+                aria-label={"Edit " + (field.label ?? fieldName)}
+                aria-invalid={Boolean(issue)}
+                aria-describedby={issue ? issueId : undefined}
+                disabled={saving || busy}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 className="input-base flex-1"
                 autoFocus
               >
+                <option value="">— select —</option>
                 {(field.options ?? []).map((opt) => (
                   <option key={opt}>{opt}</option>
                 ))}
               </select>
-            ) : field.type === "textarea" || field.type === "json" || field.type === "markdown" ? (
+            ) : field.type === "textarea" || field.type === "richtext" || field.type === "markdown" ? (
               <textarea
+                aria-label={"Edit " + (field.label ?? fieldName)}
+                aria-invalid={Boolean(issue)}
+                aria-describedby={issue ? issueId : undefined}
+                disabled={saving || busy}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 className="input-base min-h-20 flex-1 resize-y font-mono text-xs"
@@ -154,18 +131,23 @@ function QuickEditRow({ fieldName, field, value, onSave }: QuickEditRowProps) {
               />
             ) : (
               <input
+                aria-label={"Edit " + (field.label ?? fieldName)}
+                aria-invalid={Boolean(issue)}
+                aria-describedby={issue ? issueId : undefined}
+                disabled={saving || busy}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 type={field.type === "number" || field.type === "money" ? "number" : field.type === "email" ? "email" : "text"}
-                className="input-base flex-1"
+                step={field.type === "number" || field.type === "money" ? "any" : undefined}
+                className="input-base min-w-0 flex-1"
                 autoFocus
-                onKeyDown={(e) => { if (e.key === "Enter") void commitEdit(); if (e.key === "Escape") setEditing(false); }}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void commitEdit(); } }}
               />
             )}
             <button
               type="button"
               onClick={() => void commitEdit()}
-              disabled={saving}
+              disabled={saving || busy}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2454ff] text-white disabled:opacity-60"
               aria-label="Save"
             >
@@ -173,12 +155,14 @@ function QuickEditRow({ fieldName, field, value, onSave }: QuickEditRowProps) {
             </button>
             <button
               type="button"
-              onClick={() => setEditing(false)}
+              disabled={saving || busy}
+              onClick={closeEdit}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 dark:border-slate-700"
               aria-label="Cancel"
             >
               <X className="h-3.5 w-3.5" />
             </button>
+            {issue && <p id={issueId} role="alert" className="w-full text-xs text-red-600">{issue}</p>}
           </div>
         ) : (
           <>
@@ -194,8 +178,10 @@ function QuickEditRow({ fieldName, field, value, onSave }: QuickEditRowProps) {
             {canEdit && (
               <button
                 type="button"
+                ref={trigger}
+                disabled={busy}
                 onClick={startEdit}
-                className="invisible ml-auto shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-[#2454ff] group-hover:visible dark:hover:bg-slate-700"
+                className="ml-auto shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-[#426b1d] dark:hover:bg-slate-700"
                 aria-label={`Edit ${field.label ?? fieldName}`}
               >
                 <Pencil className="h-3.5 w-3.5" />
@@ -212,28 +198,33 @@ function QuickEditRow({ fieldName, field, value, onSave }: QuickEditRowProps) {
 // Detail page
 // ──────────────────────────────────────────────
 
-export default function DetailPage() {
+function DetailContent({resourceName,id}:{resourceName:string;id:string}) {
   const router = useRouter();
-  const params = useParams<{ resource: string; id: string }>();
-  const resourceName = useMemo(() => String(params.resource ?? ""), [params.resource]);
-  const id = useMemo(() => String(params.id ?? ""), [params.id]);
 
-  const [resource, setResource] = useState<ResourceMeta | null>(null);
+  const [metadata, setResource] = useState<ResourceMeta | null>(null);
+  const {resource} = useResourceAccess(metadata);
+  const mutation = useRef(false);
+  const live = useRef(true);
+  const [retry, setRetry] = useState(0);
   const [record, setRecord] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [plainToken, setPlainToken] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    live.current = true;
+    const controller = new AbortController();
+    setResource(null); setRecord(null); setError(null);
     async function load() {
       try {
-        const all = await api<ResourceMeta[]>("/admin/resources");
+        const all = await api<ResourceMeta[]>("/admin/resources",{signal:controller.signal});
+        if(controller.signal.aborted) return;
         const match = all.find((item) => item.name === resourceName) ?? null;
         if (!match) { setError("Resource not found or no access granted."); return; }
         setResource(match);
-        const currentRecord = await api<Record<string, unknown>>(`/admin/resources/${resourceName}/${id}`);
+        const currentRecord = await api<Record<string, unknown>>("/admin/resources/"+encodeURIComponent(resourceName)+"/"+encodeURIComponent(id),{signal:controller.signal});
+        if(controller.signal.aborted) return;
         setRecord(currentRecord);
         if (typeof window !== "undefined") {
           const key = `openadminjs.plainToken.${id}`;
@@ -241,79 +232,91 @@ export default function DetailPage() {
           if (maybeToken) { setPlainToken(maybeToken); window.sessionStorage.removeItem(key); }
         }
       } catch (loadError) {
-        setError(loadError instanceof Error ? loadError.message : "Failed to load record");
+        if (!controller.signal.aborted) setError(loadError instanceof Error ? loadError.message : "Failed to load record");
       }
     }
     void load();
-  }, [resourceName, id]);
+    return ()=>{live.current=false;controller.abort();};
+  }, [resourceName, id, retry]);
 
   async function removeRecord() {
+    if (!record || !resource?.permissions.delete || mutation.current || !window.confirm("Delete this record? This action cannot be undone.")) return;
+    mutation.current = true;
     setBusyAction("delete");
     try {
-      await api(`/admin/resources/${resourceName}/${id}`, { method: "DELETE" });
-      router.push(`/resources/${resourceName}`);
+      await api("/admin/resources/"+encodeURIComponent(resourceName)+"/"+encodeURIComponent(id), { method: "DELETE" });
+      if (!live.current) return;
+      router.push(`/resources/${encodeURIComponent(resourceName)}`);
       router.refresh();
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : "Failed to delete record");
-      setConfirmDelete(false);
     } finally {
+      mutation.current = false;
       setBusyAction(null);
     }
   }
 
   async function runAction(actionName: string) {
+    const config = resource?.actions?.[actionName];
+    if (!record || !config || mutation.current || ((config.confirm || config.variant==="destructive") && !window.confirm("Run "+config.label+" on this record?"))) return;
+    mutation.current = true;
     setBusyAction(actionName);
     setError(null);
     try {
       const updated = await api<Record<string, unknown>>(
-        `/admin/resources/${resourceName}/${id}/actions/${actionName}`,
+        "/admin/resources/"+encodeURIComponent(resourceName)+"/"+encodeURIComponent(id)+"/actions/"+encodeURIComponent(actionName),
         { method: "POST" }
       );
+      if (!live.current) return;
       setRecord(updated);
       setSuccessMsg(`Action "${actionName}" completed.`);
-      setTimeout(() => setSuccessMsg(null), 3000);
       router.refresh();
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : "Failed to run action");
     } finally {
+      mutation.current = false;
       setBusyAction(null);
     }
   }
 
   async function quickSave(fieldName: string, newValue: unknown) {
+    if (!record || !resource?.permissions.update || resource.fields[fieldName]?.edit === false || mutation.current) throw Error("Update unavailable");
+    mutation.current = true;
+    setBusyAction("edit");
     setError(null);
     try {
       const updated = await api<Record<string, unknown>>(
-        `/admin/resources/${resourceName}/${id}`,
+        "/admin/resources/"+encodeURIComponent(resourceName)+"/"+encodeURIComponent(id),
         { method: "PATCH", body: JSON.stringify({ [fieldName]: newValue }) }
       );
+      if (!live.current) return;
       setRecord(updated);
       setSuccessMsg(`"${resource?.fields[fieldName]?.label ?? fieldName}" updated.`);
-      setTimeout(() => setSuccessMsg(null), 2500);
       router.refresh();
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Failed to save");
       throw saveError;
-    }
+    } finally { mutation.current = false; setBusyAction(null); }
   }
 
   const displayFields = resource
     ? Object.entries(resource.fields).filter(
-        ([, f]) => f.type !== "hidden" && !f.sensitive
+        ([, f]) => !["hidden","password"].includes(f.type) && !f.sensitive
       )
     : [];
 
-  const titleField = resource?.titleField ?? "id";
+  const configuredTitle = resource?.titleField ?? "id";
+  const titleMeta=resource?.fields[configuredTitle];
+  const titleField=titleMeta && !titleMeta.sensitive && !["password","hidden"].includes(titleMeta.type)?configuredTitle:"id";
   const title = record ? String(record[titleField] ?? record.id ?? id) : id;
 
   return (
-    <AppShell>
-      <div className="mx-auto max-w-3xl space-y-5 animate-in">
+    <>
+      <div className="mx-auto min-w-0 max-w-3xl space-y-5 animate-in">
         {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between stagger-1">
           <div className="flex items-center gap-3">
             <Link
-              href={`/resources/${resourceName}`}
+              href={`/resources/${encodeURIComponent(resourceName)}`}
               className="btn-ghost flex h-9 w-9 items-center justify-center p-0"
               aria-label="Back"
             >
@@ -323,16 +326,16 @@ export default function DetailPage() {
               <p className="text-[11px] font-bold uppercase tracking-widest text-[#0ea5a4]">
                 {resource?.label ?? "Resource"}
               </p>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              <h1 className="break-all text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
                 {title}
               </h1>
-              <p className="mt-0.5 font-mono text-[11px] text-slate-400">id: {id}</p>
+              <p className="mt-0.5 break-all font-mono text-[11px] text-slate-400">id: {id}</p>
             </div>
           </div>
 
           {/* Actions bar */}
           <div className="flex flex-wrap items-center gap-2">
-            {resource?.actions
+            {record && resource?.actions
               ? Object.entries(resource.actions).map(([actionName, config]) => (
                   <button
                     key={actionName}
@@ -348,19 +351,19 @@ export default function DetailPage() {
                   </button>
                 ))
               : null}
-            {resource?.permissions.update ? (
+            {record && resource?.permissions.update ? (
               <Link
-                href={`/resources/${resourceName}/${id}/edit`}
+                href={`/resources/${encodeURIComponent(resourceName)}/${encodeURIComponent(id)}/edit`}
                 className="btn-primary"
               >
                 <Pencil className="h-4 w-4" />
                 Edit
               </Link>
             ) : null}
-            {resource?.permissions.delete ? (
+            {record && resource?.permissions.delete ? (
               <button
                 type="button"
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => void removeRecord()}
                 disabled={Boolean(busyAction)}
                 className="flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-60 dark:border-red-900 dark:bg-red-900/20 dark:text-red-400"
               >
@@ -373,13 +376,14 @@ export default function DetailPage() {
 
         {/* Alerts */}
         {error && (
-          <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 fade-in dark:bg-red-900/20 dark:text-red-400">
+          <div role="alert" className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 fade-in dark:bg-red-900/20 dark:text-red-400">
             <div className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
             {error}
+            {!record && <button type="button" className="btn-ghost" onClick={()=>setRetry(n=>n+1)}>Retry</button>}
           </div>
         )}
         {successMsg && (
-          <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700 fade-in dark:bg-emerald-900/20 dark:text-emerald-400">
+          <div role="status" className="flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700 fade-in dark:bg-emerald-900/20 dark:text-emerald-400">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             {successMsg}
           </div>
@@ -411,12 +415,14 @@ export default function DetailPage() {
                     field={field}
                     value={record[name]}
                     onSave={quickSave}
+                    allowed={Boolean(resource.permissions.update)}
+                    busy={Boolean(busyAction)}
                   />
                 </div>
               ))}
             </dl>
-          ) : (
-            <div className="space-y-3 p-5">
+          ) : error ? null : (
+            <div role="status" aria-label="Loading record" className="space-y-3 p-5">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="flex gap-4">
                   <div className="skeleton h-4 w-32" />
@@ -430,20 +436,17 @@ export default function DetailPage() {
         {/* Quick-edit hint */}
         {resource?.permissions.update && record && (
           <p className="text-center text-xs text-slate-400">
-            Hover a field and click the <Pencil className="inline h-3 w-3" /> icon to edit inline.
+            Use the <Pencil className="inline h-3 w-3" /> button to edit supported fields inline.
           </p>
         )}
       </div>
 
-      {/* Delete confirmation */}
-      {confirmDelete && resource && (
-        <DeleteModal
-          resourceLabel={resource.label}
-          onConfirm={() => void removeRecord()}
-          onCancel={() => setConfirmDelete(false)}
-          busy={busyAction === "delete"}
-        />
-      )}
-    </AppShell>
+    </>
   );
+}
+
+export default function DetailPage() {
+  const params=useParams<{resource:string;id:string}>();
+  const resourceName=String(params.resource??""),id=String(params.id??"");
+  return <AppShell><DetailContent key={JSON.stringify([resourceName,id])} resourceName={resourceName} id={id}/></AppShell>;
 }

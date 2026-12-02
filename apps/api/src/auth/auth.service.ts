@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, Optional, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable, Logger, Optional, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import { DEFAULT_AUTH_REALM } from "@openadminjs/permissions";
@@ -9,6 +9,7 @@ import { MailService } from "../mail/mail.service";
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(JwtService) private readonly jwt: JwtService,
@@ -36,7 +37,7 @@ export class AuthService {
         code: "AUTH_REALM_DENIED"
       });
     }
-    const session = await this.issueSession(user.id, realm);
+    const session = await this.issueSession(user.id, realm, { passwordHash: user.passwordHash });
     await this.prisma.auditLog.create({
       data: {
         userId: user.id,
@@ -85,7 +86,7 @@ export class AuthService {
       });
     }
 
-    const session = await this.issueSession(user.id, realm);
+    const session = await this.issueSession(user.id, realm, { oidcKey, email: user.email });
     await this.prisma.auditLog.create({
       data: {
         userId: user.id,
@@ -109,16 +110,34 @@ export class AuthService {
     };
   }
 
-  async issueSession(userId: string, realm: string = DEFAULT_AUTH_REALM) {
+  async issueSession(
+    userId: string,
+    realm: string = DEFAULT_AUTH_REALM,
+    expected: { passwordHash?: string; oidcKey?: string; email?: string } = {}
+  ) {
     const refreshToken = randomBytes(48).toString("base64url");
-    const session = await this.prisma.session.create({
-      data: {
-        userId, realm,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        tokens: { create: { tokenHash: this.hashToken(refreshToken) } }
-      }
+    return this.prisma.$transaction(async tx => {
+      // Serialize issuance with password reset. The legacy hash is already
+      // invalidated by session migration; this update acquires the user row.
+      const locked = await tx.user.updateMany({
+        where: {
+          id: userId, status: "active", roles: { some: { role: { realm } } },
+          ...(expected.passwordHash !== undefined ? { passwordHash: expected.passwordHash } : {}),
+          ...(expected.oidcKey !== undefined ? { oidcKey: expected.oidcKey } : {}),
+          ...(expected.email !== undefined ? { email: expected.email } : {})
+        },
+        data: { refreshTokenHash: null }
+      });
+      if (locked.count !== 1) throw new UnauthorizedException({ message: "Invalid session", code: "AUTH_INVALID" });
+      const session = await tx.session.create({
+        data: {
+          userId, realm,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          tokens: { create: { tokenHash: this.hashToken(refreshToken) } }
+        }
+      });
+      return this.sessionResponse(userId, realm, session.id, refreshToken);
     });
-    return this.sessionResponse(userId, realm, session.id, refreshToken);
   }
 
   private async sessionResponse(userId: string, realm: string, sessionId: string, refreshToken: string) {
@@ -146,6 +165,12 @@ export class AuthService {
         data: { lastUsedAt: new Date() }
       });
       if (locked.count !== 1) return false;
+      // Do not rely solely on the account snapshot loaded before the lock.
+      const active = await tx.user.findFirst({
+        where: { id: token.session.userId, status: "active", roles: { some: { role: { realm } } } },
+        select: { id: true }
+      });
+      if (!active) return false;
       const claimed = await tx.sessionToken.updateMany({
         where: { id: token.id, usedAt: null },
         data: { usedAt: new Date() }
@@ -156,47 +181,81 @@ export class AuthService {
         return false;
       }
       await tx.sessionToken.create({ data: { sessionId: token.sessionId, tokenHash: this.hashToken(nextToken) } });
-      return true;
+      // Signing failure must roll back consumption and creation together.
+      return this.sessionResponse(token.session.userId, realm, token.sessionId, nextToken);
     });
     if (!rotated) throw denied();
-    return this.sessionResponse(token.session.userId, realm, token.sessionId, nextToken);
+    return rotated;
   }
 
   async logout(userId: string, sessionId: string, meta: { ipAddress?: string; userAgent?: string }) {
     await this.prisma.$transaction(async tx => {
-      await tx.session.updateMany({ where: { id: sessionId, userId, revokedAt: null }, data: { revokedAt: new Date() } });
-      await tx.auditLog.create({ data: { userId, action: "logout", ipAddress: meta.ipAddress, userAgent: meta.userAgent } });
+      const revoked = await tx.session.updateMany({ where: { id: sessionId, userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      if (revoked.count === 1) await tx.auditLog.create({ data: { userId, action: "logout", ipAddress: meta.ipAddress, userAgent: meta.userAgent } });
+    });
+    return { ok: true };
+  }
+
+  /** Possession permits revocation only, never rotation or account access. */
+  async logoutByRefresh(refreshToken: string, realm: string = DEFAULT_AUTH_REALM, meta: { ipAddress?: string; userAgent?: string } = {}) {
+    if (!/^[A-Za-z0-9_-]{64}$/.test(refreshToken)) return { ok: true };
+    const token = await this.prisma.sessionToken.findUnique({
+      where: { tokenHash: this.hashToken(refreshToken) },
+      select: { sessionId: true, session: { select: { realm: true, userId: true } } }
+    });
+    if (!token || token.session.realm !== realm) return { ok: true };
+    await this.prisma.$transaction(async tx => {
+      const revoked = await tx.session.updateMany({
+        where: { id: token.sessionId, userId: token.session.userId, realm, revokedAt: null },
+        data: { revokedAt: new Date() }
+      });
+      if (revoked.count === 1) await tx.auditLog.create({
+        data: { userId: token.session.userId, action: "logout", ipAddress: meta.ipAddress, userAgent: meta.userAgent }
+      });
     });
     return { ok: true };
   }
 
   async forgotPassword(email: string) {
-    const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user || user.status !== "active") return { ok: true, message: "If the email exists, reset instructions will be sent." };
+    const response = { ok: true, message: "If the email exists, reset instructions will be sent." };
+    try {
+      const user = await this.prisma.user.findUnique({ where: { email } });
+      if (!user || user.status !== "active") return response;
 
-    const rawToken = randomBytes(32).toString("base64url");
-    const tokenHash = this.hashToken(rawToken);
-    const expiresAt = new Date(Date.now() + 1000 * 60 * 30);
-
-    await this.prisma.passwordResetToken.create({
-      data: {
-        userId: user.id,
-        tokenHash,
-        expiresAt
-      }
-    });
-
-    await this.prisma.auditLog.create({
-      data: { userId: user.id, action: "password.reset.requested", resource: "auth", after: { expiresAt } }
-    });
-
-    if (this.mail) {
-      await this.mail.sendPasswordReset(user.email, user.name ?? user.email, rawToken).catch(() => {
-        // Don't fail the request if mail sending fails
+      const rawToken = randomBytes(32).toString("base64url");
+      const tokenHash = this.hashToken(rawToken);
+      const issued = await this.prisma.$transaction(async tx => {
+        // Acquire the same credential-bound user row as reset/session issuance.
+        const locked = await tx.user.updateMany({
+          where: { id: user.id, status: "active", email: user.email, passwordHash: user.passwordHash },
+          data: { refreshTokenHash: null }
+        });
+        if (locked.count !== 1) return false;
+        const now = Date.now();
+        const lifetime = 30 * 60 * 1000;
+        // Existing schema has no createdAt. Tokens issued by this service have a
+        // fixed 30-minute lifetime, so expiry represents the issuance window.
+        const recent = await tx.passwordResetToken.findFirst({
+          where: { userId: user.id, usedAt: null, expiresAt: { gt: new Date(now + lifetime - 60000) } },
+          select: { id: true }
+        });
+        if (recent) return false;
+        const expiresAt = new Date(now + lifetime);
+        await tx.passwordResetToken.create({ data: { userId: user.id, tokenHash, expiresAt } });
+        await tx.auditLog.create({
+          data: { userId: user.id, action: "password.reset.requested", resource: "auth", after: { expiresAt } }
+        });
+        return true;
       });
+      if (issued && this.mail) {
+        // The raw reset credential stays in memory and is never put in the outbox.
+        await this.mail.sendPasswordReset(user.email, user.name ?? user.email, rawToken);
+      }
+    } catch {
+      // Do not expose account existence through different DB/transport errors.
+      this.logger.warn("Password reset request could not be completed");
     }
-
-    return { ok: true, message: "If the email exists, reset instructions will be sent." };
+    return response;
   }
 
   async resetPassword(token: string, password: string) {
@@ -215,9 +274,15 @@ export class AuthService {
 
     const nextPasswordHash = await bcrypt.hash(password, 12);
     await this.prisma.$transaction(async (tx) => {
+      // Lock the user before any reset-token or family row. Concurrent
+      // attempts using different tokens cannot each claim a token first.
+      const locked = await tx.user.updateMany({
+        where: { id: resetToken.userId, status: "active", passwordHash: resetToken.user.passwordHash },
+        data: { passwordHash: nextPasswordHash, refreshTokenHash: null }
+      });
+      if (locked.count !== 1) throw new BadRequestException({ message: "Invalid or expired reset token", code: "RESET_TOKEN_INVALID" });
       const claimed = await tx.passwordResetToken.updateMany({ where: { id: resetToken.id, usedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } });
       if (claimed.count !== 1) throw new BadRequestException({ message: "Invalid or expired reset token", code: "RESET_TOKEN_INVALID" });
-      await tx.user.update({ where: { id: resetToken.userId }, data: { passwordHash: nextPasswordHash, refreshTokenHash: null } });
       await tx.session.updateMany({ where: { userId: resetToken.userId, revokedAt: null }, data: { revokedAt: new Date() } });
       await tx.passwordResetToken.updateMany({ where: { userId: resetToken.userId, usedAt: null }, data: { usedAt: new Date() } });
       await tx.auditLog.create({ data: { userId: resetToken.userId, action: "password.reset.completed", resource: "auth" } });

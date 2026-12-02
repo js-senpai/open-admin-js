@@ -1,0 +1,13 @@
+# Evidence
+
+Original PR #49 head d7b73cc: Agent policy Linux/Windows passed (46215389792), runtime diagnostics passed (46215389746); core lint/typecheck/test/build passed in CI 46215389745; remaining integration jobs were running at observation. This is evidence for that head only.
+
+Tests written before implementation; local RED and GREEN NOT RUN (network and pnpm unavailable). New baseline workflow pending. No release, deployment or production mutation. Registry unverified until registry.json is read. Coverage unmeasured until coverage-index.json is inspected. The temporary provider overlay is not part of the committed dependency graph. No percentage gate yet. Owner-only branch protection/release confirmation remains open.
+
+First baseline run 46215908282, registry/graph job 141199867902: four unit tests passed; graph failed with ENOENT for a directory without a manifest, so registry steps were skipped. Added regression fixture and corrected discovery; registry now runs before graph, and graph runs even when registry fails. Re-run evidence pending.
+
+Run 46215993029 at a395c5d: registry and package graph passed; five unit tests passed. CLI 0.3.0-rc.1 and ten runtime RCs match historical archive integrity. resource, core and auth RCs are absent; all thirteen runtime latest tags point to 0.0.0-stage. Graph discovered 25 projects with no cycles or unresolved scoped dependencies. Coverage job failed: API Prisma peer layout changed during pnpm add (nine suites failed importing .prisma/client/default); notifications, queue and plugin-sdk passed but have zero executable lines. Ordinary CI 46215992975 passed all checks, including 22 API suites. Corrective changes: separate temporary tooling installation and explicit API client verification; classify only inspected type-only modules with complete zero denominator as not applicable. Re-run pending. See docs/engineering-baseline.md for observed partial measurements.
+
+Run 46228132880 at b8fcf41: registry/graph passed; isolated coverage tooling fixed Prisma and API coverage measured 41.87% lines / 64.89% branches. Coverage job failed solely on three type-only classifications; V8 emits 0/0 lines and statements but 1/1 or 2/2 synthetic branches/functions. Corrected predicate and added fixture matching observed counters. Final rerun pending.
+
+Run 46228448600 (head 3b95974): both jobs passed. Coverage job 141238643143 measured 18 projects; 3 type-only N/A, 3 no test script and 1 other runner. API 41.87/64.89 lines/branches; all instrumented tests passed. Registry/graph job 141238643504 passed. Technical baseline evidence complete; owner approvals and final PR CI remain open.

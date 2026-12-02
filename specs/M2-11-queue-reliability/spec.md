@@ -1,0 +1,7 @@
+# M2-11 — Maintenance queue reliability
+
+AC-01: Optional UUID requestId on dispatch is validated, scoped to authenticated user and mapped to a deterministic BullMQ ID; legacy callers without a key receive a fresh ID. Same key deduplicates while the job is retained. Keep three attempts, exponential backoff and bounded completed/failed retention.
+AC-02: Producer uses bounded Redis readiness and command deadlines, rejects unavailable dispatch with generic 503 (outcome may be unknown), and never reports enqueue failure solely due to a failed post-enqueue log. Stats distinguish disabled, unavailable and available; database history remains accessible when Redis is down. Attach safe error listeners.
+AC-03: Worker only accepts maintenance.sync, validates its payload, records fixed allowlisted fields, uses deterministic event log IDs for retries/replays, preserves retrying versus terminal failure, and avoids logging raw error details. Demo job performs no external effects. No exactly-once guarantee for general jobs.
+AC-04: Admin sends a stable request ID during retries of one submission, displays unavailable status and retains compatibility with auth retry. No automatic mutation retry on transport error. Document retention, ambiguous outcomes and remaining cross-store/outbox risks.
+AC-05: Regression fixtures cover producer failures and worker duplicate events; exercise real Redis and PostgreSQL with disposable CI services in a separate opt-in integration test. No production writes, migration or runtime package version change.

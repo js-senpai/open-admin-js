@@ -1,0 +1,38 @@
+{
+  "id": "M2-07",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/admin/app/api/backend/[...path]/route.test.ts",
+        "scripts/installed-smoke.mjs"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/admin/app/api/backend/[...path]/route.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/admin/app/api/backend/[...path]/route.test.ts"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "apps/admin/app/api/backend/[...path]/route.test.ts",
+        "scripts/installed-smoke.mjs"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        ".github/workflows/ci.yml",
+        "docs/bff-security.md"
+      ]
+    }
+  ]
+}

@@ -23,7 +23,7 @@ export type MailMessage = {
   subject: string;
   /** Plain text body */
   text?: string;
-  /** HTML body — use renderTemplate() to build from a template */
+  /** Trusted HTML body. Raw renderTemplate() is not an HTML sanitizer. */
   html?: string;
   /** Template name (resolved by the registered template engine) */
   template?: string;
@@ -49,14 +49,35 @@ export interface MailDriver {
  * Renders a template string with `{{variable}}` placeholders.
  * Supports nested keys via dot notation: `{{user.name}}`.
  */
+function templateValue(data: Record<string, unknown>, key: string): unknown {
+  let value: unknown = data;
+  for (const part of key.split(".")) {
+    if (!part || ["__proto__", "prototype", "constructor"].includes(part) || !value || typeof value !== "object") return undefined;
+    const descriptor = Object.getOwnPropertyDescriptor(value, part);
+    if (!descriptor || !("value" in descriptor)) return undefined;
+    value = descriptor.value;
+  }
+  return value;
+}
 export function renderTemplate(template: string, data: Record<string, unknown> = {}): string {
   return template.replace(/\{\{([\w.]+)}}/g, (_, key: string) => {
-    const value = key.split(".").reduce<unknown>((obj, k) => {
-      if (obj != null && typeof obj === "object") return (obj as Record<string, unknown>)[k];
-      return undefined;
-    }, data);
+    const value = templateValue(data, key);
     return value != null ? String(value) : "";
   });
+}
+
+function escapeHtml(value: string): string {
+  const entities: Record<string, string> = {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"};
+  return value.replace(/[&<>"']/g, char => entities[char]!);
+}
+const linkKeys = new Set(["loginUrl", "resetUrl", "verifyUrl", "orderUrl"]);
+function safeLink(value: unknown): string {
+  if (typeof value !== "string" || /[\x00-\x20\x7f]/.test(value)) throw new Error("Invalid built-in template URL");
+  let url: URL;
+  try { url = new URL(value); } catch { throw new Error("Invalid built-in template URL"); }
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.username || url.password || (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))) throw new Error("Unsafe built-in template URL");
+  return url.toString();
 }
 
 // ──────────────────────────────────────────────
@@ -142,26 +163,56 @@ export const EMAIL_TEMPLATES: Record<string, string> = {
 // Mock driver (dev / testing)
 // ──────────────────────────────────────────────
 
+// Snapshot the shipped templates; custom HTML remains trusted caller input.
+const builtInTemplates = Object.freeze({ ...EMAIL_TEMPLATES });
+function resolveMessage(message: MailMessage, appName = "OpenAdminJS"): MailMessage {
+  if (!message.template || !Object.hasOwn(builtInTemplates, message.template)) return message;
+  const data = { appName, year: new Date().getFullYear(), ...(message.data ?? {}), subject: message.subject };
+  const html = builtInTemplates[message.template]!.replace(/\{\{([\w.]+)}}/g, (_, key: string) => {
+    const value = templateValue(data, key);
+    if (linkKeys.has(key)) return escapeHtml(safeLink(value));
+    return escapeHtml(value == null ? "" : String(value));
+  });
+  return { ...message, html };
+}
+
+function header(value: unknown) {
+  if (typeof value !== "string" || /[\x00-\x1f\x7f]/.test(value)) throw new Error("Invalid mail header");
+}
+function address(value: MailAddress) {
+  if (typeof value === "string") { header(value); return; }
+  if (!value || typeof value !== "object") throw new Error("Invalid mail address");
+  header(value.name);
+  header(value.address);
+}
+function validateMessage(message: MailMessage) {
+  header(message.subject);
+  const recipients = Array.isArray(message.to) ? message.to : [message.to];
+  if (!recipients.length) throw new Error("Missing mail recipient");
+  recipients.forEach(address);
+  if (message.from !== undefined) address(message.from);
+  if (message.replyTo !== undefined) address(message.replyTo);
+  for (const attachment of message.attachments ?? []) {
+    if (!attachment || typeof attachment !== "object" || "path" in attachment || "href" in attachment ||
+        (typeof attachment.content !== "string" && !Buffer.isBuffer(attachment.content))) throw new Error("Invalid mail attachment");
+    header(attachment.filename);
+    if (attachment.contentType !== undefined) header(attachment.contentType);
+  }
+}
+
 export type SentMailRecord = MailMessage & { sentAt: Date };
 
 export class MockMailDriver implements MailDriver {
   readonly sent: SentMailRecord[] = [];
 
   async send(message: MailMessage): Promise<SentInfo> {
-    const resolved = this.resolve(message);
+    validateMessage(message);
+    const resolved = resolveMessage(message);
     this.sent.push({ ...resolved, sentAt: new Date() });
     return {
       messageId: `mock_${Date.now()}@localhost`,
       accepted: Array.isArray(message.to) ? message.to : [message.to]
     };
-  }
-
-  private resolve(message: MailMessage): MailMessage {
-    if (message.template && EMAIL_TEMPLATES[message.template]) {
-      const data = { year: new Date().getFullYear(), ...(message.data ?? {}) };
-      return { ...message, html: renderTemplate(EMAIL_TEMPLATES[message.template]!, data) };
-    }
-    return message;
   }
 
   last(): SentMailRecord | undefined {
@@ -189,51 +240,48 @@ export type SmtpConfig = {
 export class SmtpMailDriver implements MailDriver {
   private readonly config: SmtpConfig;
   // Transporter is created lazily so nodemailer is not required unless used
-  private transporter: unknown = null;
+  private transporter: Promise<Awaited<ReturnType<typeof import("nodemailer").createTransport>>> | null = null;
 
   constructor(config: SmtpConfig) {
     this.config = config;
   }
 
-  private async getTransporter() {
+  private getTransporter() {
     if (!this.transporter) {
-      const nodemailer = (await import("nodemailer")) as typeof import("nodemailer");
-      this.transporter = nodemailer.createTransport({
+      const pending = import("nodemailer").then(nodemailer => nodemailer.createTransport({
         host: this.config.host,
         port: this.config.port,
         secure: this.config.secure ?? this.config.port === 465,
-        auth: this.config.auth
-      });
+        auth: this.config.auth,
+        disableFileAccess: true,
+        disableUrlAccess: true
+      }));
+      this.transporter = pending;
+      void pending.catch(() => { if (this.transporter === pending) this.transporter = null; });
     }
-    return this.transporter as Awaited<ReturnType<typeof import("nodemailer").createTransport>>;
+    return this.transporter;
   }
 
   async send(message: MailMessage): Promise<SentInfo> {
+    validateMessage(message);
+    const resolved = resolveMessage(message, this.config.appName);
+    if (this.config.from !== undefined) address(this.config.from);
     const transporter = await this.getTransporter();
-    const resolved = this.resolve(message);
     const info = await transporter.sendMail({
       from: resolved.from ?? this.config.from ?? `noreply@${this.config.host}`,
-      to: Array.isArray(resolved.to) ? resolved.to.join(", ") : resolved.to,
-      replyTo: resolved.replyTo as string | undefined,
+      to: resolved.to,
+      replyTo: resolved.replyTo,
       subject: resolved.subject,
       text: resolved.text,
       html: resolved.html,
-      attachments: resolved.attachments
+      attachments: resolved.attachments?.map(({filename, content, contentType}) => ({filename, content, contentType})),
+      disableFileAccess: true,
+      disableUrlAccess: true
     });
     return { messageId: info.messageId as string, accepted: info.accepted as MailAddress[] };
   }
 
-  private resolve(message: MailMessage): MailMessage {
-    if (message.template && EMAIL_TEMPLATES[message.template]) {
-      const data: Record<string, unknown> = {
-        appName: this.config.appName ?? "OpenAdminJS",
-        year: new Date().getFullYear(),
-        ...(message.data ?? {})
-      };
-      return { ...message, html: renderTemplate(EMAIL_TEMPLATES[message.template]!, data) };
-    }
-    return message;
-  }
+
 }
 
 // ──────────────────────────────────────────────

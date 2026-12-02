@@ -1,0 +1,5 @@
+# Acceptance
+
+AC-04 local Node 22.16.0: mirrored three cookie attribute cases RED missing module then GREEN 3/3 using Node type stripping; exact helper blob to be verified. AC-01/02/03/05: authored unit, BFF and four actual PostgreSQL integration scenarios. Full Nest/Vitest, installed browser and actual PostgreSQL execution NOT RUN locally (GitHub DNS unavailable, pnpm/Docker/psql absent). Previous M2-15 exact head 197e17d: CI 46270567719, agent 46270567731 and diagnostics 46270567705 passed; baseline 46270567748 failed. New-head CI required. No release approval.
+
+Fresh review: local helper SHA facb03a17f3866e725b8fa4a84d3d92f69777b59 matches the committed blob. Tightened credential snapshot fields and idempotent access-token logout audit. Existing installed browser smoke now checks production-mode Secure/HttpOnly/SameSite/host/path attributes on loopback, and revocation by refresh-only BFF logout via actual API access/refresh rejection. NOT RUN locally; real HTTPS deployment acceptance remains open. No extra runner or manual CI dispatch.

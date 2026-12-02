@@ -1,51 +1,19 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { TOKEN_COOKIE_AT, TOKEN_COOKIE_RT } from "../../../../lib/tokens";
-
-import { API_URL, isSameOrigin } from "../../../../lib/server-api";
-
-const COOKIE_OPTS = {
-  path: "/",
-  maxAge: 60 * 60 * 24 * 7,
-  sameSite: "lax" as const,
-  secure: process.env.NODE_ENV === "production",
-  httpOnly: true
-} as const;
-
-export async function POST(req: NextRequest) {
-  if (!isSameOrigin(req)) return NextResponse.json({ message: "Invalid origin" }, { status: 403 });
-  const body = await req.json().catch(() => null);
-  if (!body) return NextResponse.json({ message: "Invalid request body" }, { status: 400 });
-
-  const upstream = await fetch(`${API_URL}/auth/login`, {
-    method: "POST",
-    redirect: "error",
-    cache: "no-store",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email: body.email, password: body.password, realm: "admin" })
-  }).catch(() => null);
-
-  if (!upstream) {
-    return NextResponse.json(
-      { message: "Server error while signing in. Check that the API is running." },
-      { status: 502 }
-    );
-  }
-
-  const data = (await upstream.json().catch(() => ({}))) as {
-    accessToken?: string;
-    refreshToken?: string;
-    message?: string;
-  };
-
-  if (!upstream.ok || !data.accessToken || !data.refreshToken) {
-    return NextResponse.json(
-      { message: data.message ?? "Invalid credentials" },
-      { status: upstream.ok ? 502 : upstream.status }
-    );
-  }
-
-  const res = NextResponse.json({ ok: true }, { headers: { "cache-control": "no-store" } });
-  res.cookies.set(TOKEN_COOKIE_AT, data.accessToken, { ...COOKIE_OPTS, maxAge: 900 });
-  res.cookies.set(TOKEN_COOKIE_RT, data.refreshToken, COOKIE_OPTS);
-  return res;
+import { isSameOrigin } from "../../../../lib/server-api";
+import { authJson, authFailure, authStatus, authUpstream, readLogin, safeToken } from "../../../../lib/auth-proxy";
+import { sessionCookieOptions } from "../../../../lib/session-cookies";
+export async function POST(req:NextRequest){
+  if(!isSameOrigin(req))return authJson({message:"Invalid origin"},403);
+  try{
+    const body=await readLogin(req);
+    const upstream=await authUpstream("/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)},req.signal);
+    if(!upstream.ok)return authJson({message:upstream.status===429?"Too many requests":upstream.status<500?"Invalid credentials":"Authentication service temporarily unavailable"},authStatus(upstream.status),upstream.retryAfter?{"retry-after":upstream.retryAfter}:{});
+    const {accessToken,refreshToken}=upstream.data;
+    if(!safeToken(accessToken)||!safeToken(refreshToken))return authJson({message:"Invalid authentication response"},502);
+    const res=authJson({ok:true});
+    res.cookies.set(TOKEN_COOKIE_AT,accessToken,sessionCookieOptions(900));
+    res.cookies.set(TOKEN_COOKIE_RT,refreshToken,sessionCookieOptions(604800));
+    return res;
+  }catch(error){return authFailure(error);}
 }

@@ -1,0 +1,6 @@
+# M2-08 — Auth proxy boundary and final M2 review
+
+AC-01: Fix NextRequest test constructor typing without skipping tests or weakening checks. Retain all BFF integration scenarios.
+AC-02: Login accepts only bounded 16 KiB JSON body, 15-second read deadline, valid nonempty bounded string credentials; no arbitrary credential body forwarding. All login/logout/refresh/OIDC upstream calls have 30-second deadline including JSON reads, reject redirects, and cap parsed response at 64 KiB. No automatic retries. Failures must not disclose upstream body or transport errors.
+AC-03: No-store and no-referrer on all auth responses. Confirmed refresh denial clears cookies; transport/timeout/invalid success preserves cookies. Login and OIDC exchange set cookies only for safe nonempty bounded token strings. Logout retains existing confirmed-revocation semantics. OIDC invalid URL, missing/duplicate/oversized callback fields fail safely; authorize redirect HTTPS without credentials. Identity provider allowlist remains upstream configured trust.
+AC-04: Regression tests mock local responses and abort signals; installed browser smoke remains mandatory. No live identity provider or external auth calls. CLI RC2 unpublished. Document residual security/release gates; do not claim complete production assurance.

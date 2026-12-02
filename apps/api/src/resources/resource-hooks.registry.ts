@@ -11,7 +11,7 @@ export type {
   ResourceLifecycleHooks
 } from "@openadminjs/plugin-sdk";
 
-type HookEntry = { hooks: ResourceLifecycleHooks; source?: string };
+type HookEntry = { hooks: ResourceLifecycleHooks; source?: string; replacement?: boolean };
 
 const registry = new Map<string, HookEntry[]>();
 
@@ -25,6 +25,8 @@ export type RegisterResourceHooksOptions = {
   replace?: boolean;
   /** e.g. plugin id or `core` */
   source?: string;
+  /** Internal plugin loader option: retain displaced entries for removal. */
+  restoreOnRemove?: boolean;
 };
 
 /**
@@ -37,17 +39,22 @@ export function registerResourceHooks(
   options?: RegisterResourceHooksOptions
 ): void {
   const entry: HookEntry = { hooks, source: options?.source };
-  if (options?.replace) {
+  if (options?.replace && !options.restoreOnRemove) {
     registry.set(resourceName, [entry]);
     return;
   }
+  if (options?.replace) entry.replacement = true;
   const list = registry.get(resourceName) ?? [];
   list.push(entry);
   registry.set(resourceName, list);
 }
 
 export function getResourceHookChain(resourceName: string): readonly HookEntry[] {
-  return registry.get(resourceName) ?? [];
+  const list = registry.get(resourceName) ?? [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i]?.replacement) return list.slice(i);
+  }
+  return list;
 }
 
 /**

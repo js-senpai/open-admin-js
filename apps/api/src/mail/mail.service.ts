@@ -1,5 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { PrismaService } from "../common/prisma.service";
+import { deliverMailOnce, type MailOperation } from "./mail-delivery";
 import {
   createMailDriver,
   type MailDriver,
@@ -12,7 +14,7 @@ import {
  *
  * Configure via env:
  *   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM, APP_NAME
- * If SMTP_HOST is not set → uses MockMailDriver (logs to console in dev).
+ * If SMTP_HOST is not set → uses MockMailDriver (in-memory simulation).
  */
 @Injectable()
 export class MailService {
@@ -20,9 +22,11 @@ export class MailService {
   private readonly logger = new Logger(MailService.name);
   private readonly appName: string;
   private readonly appUrl: string;
+  private readonly simulated: boolean;
 
-  constructor(@Inject(ConfigService) private readonly config: ConfigService) {
+  constructor(@Inject(ConfigService) private readonly config: ConfigService, @Inject(PrismaService) private readonly prisma: PrismaService) {
     const host = this.config.get<string>("SMTP_HOST");
+    this.simulated = !host;
     this.appName = this.config.get<string>("APP_NAME") ?? "OpenAdminJS";
     this.appUrl = this.config.get<string>("APP_URL") ?? "http://localhost:3000";
 
@@ -44,7 +48,7 @@ export class MailService {
           }
         : undefined
     );
-    this.logger.log(`Mail driver: ${host ? `smtp(${host})` : "mock"}`);
+    this.logger.log(this.simulated ? "Mail driver: mock" : "Mail driver: smtp");
   }
 
   async send(message: MailMessage): Promise<SentInfo> {
@@ -54,30 +58,35 @@ export class MailService {
     });
   }
 
-  async sendWelcome(to: string, name: string) {
-    return this.send({
+  private sendOnce(kind: MailOperation, key: string, message: MailMessage): Promise<SentInfo> {
+    return deliverMailOnce(this.prisma, kind, key, this.simulated, () => this.send(message));
+  }
+
+  async sendWelcome(to: string, name: string, eventId?: string) {
+    const message: MailMessage = {
       to,
       subject: `Welcome to ${this.appName}!`,
       template: "welcome",
       data: { name, loginUrl: `${this.appUrl}/login` }
-    });
+    };
+    return eventId === undefined ? this.send(message) : this.sendOnce("welcome", eventId, message);
   }
 
   async sendPasswordReset(to: string, name: string, token: string) {
-    return this.send({
+    return this.sendOnce("password-reset", token, {
       to,
       subject: `Reset your ${this.appName} password`,
       template: "password-reset",
       data: {
         name,
         resetUrl: `${this.appUrl}/reset-password?token=${encodeURIComponent(token)}`,
-        expiresIn: "1 hour"
+        expiresIn: "30 minutes"
       }
     });
   }
 
   async sendEmailVerification(to: string, name: string, token: string) {
-    return this.send({
+    return this.sendOnce("email-verification", token, {
       to,
       subject: `Verify your email address`,
       template: "email-verification",
@@ -90,7 +99,7 @@ export class MailService {
   }
 
   async sendOrderConfirmation(to: string, customerName: string, orderId: string, total: number, currency: string) {
-    return this.send({
+    return this.sendOnce("order-confirmation", orderId, {
       to,
       subject: `Order confirmation #${orderId}`,
       template: "order-confirmation",
@@ -105,7 +114,7 @@ export class MailService {
   }
 
   async sendRefundNotification(to: string, customerName: string, orderId: string, total: number, currency: string) {
-    return this.send({
+    return this.sendOnce("order-refunded", orderId, {
       to,
       subject: `Refund processed for order #${orderId}`,
       template: "order-refunded",

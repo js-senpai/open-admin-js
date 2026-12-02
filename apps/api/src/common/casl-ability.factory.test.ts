@@ -13,7 +13,9 @@ describe("CaslAbilityFactory", () => {
 
   it("uses the last dot for namespaced slugs", () => {
     const ability = factory.createForUser({ permissions: ["public.orders.read_own"] });
-    expect(ability.can("manage", "public.orders")).toBe(true);
+    expect(ability.can("read_own", "public.orders")).toBe(true);
+    expect(ability.can("create", "public.orders")).toBe(false);
+    expect(ability.can("manage", "public.orders")).toBe(false);
   });
 
   it("grants manage all for star permission", () => {
@@ -21,9 +23,12 @@ describe("CaslAbilityFactory", () => {
     expect(ability.can("manage", "all")).toBe(true);
   });
 
-  it("maps unknown actions to manage", () => {
-    const ability = factory.createForUser({ permissions: ["reports.export"] });
-    expect(ability.can("manage", "reports")).toBe(true);
+  it("keeps custom actions exact without implicitly granting manage", () => {
+    const ability = factory.createForUser({ permissions: ["reports.export", "jobs.manage", "all.read"] });
+    expect(ability.can("export", "reports")).toBe(true);
+    expect(ability.can("manage", "reports")).toBe(false);
+    expect(ability.can("read", "reports")).toBe(false);
+    expect(ability.can("dispatch", "jobs")).toBe(false);
   });
 
   it("ignores malformed permission strings", () => {

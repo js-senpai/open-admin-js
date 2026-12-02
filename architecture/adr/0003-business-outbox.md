@@ -1,0 +1,13 @@
+# ADR 0003 — Private business outbox producer
+
+Status: proposed, additive RC2 schema candidate; exact-head integration and owner migration review required.
+
+JobLog is an administrative diagnostic resource and is unsuitable for general business messages. Store only an opaque non-secret reference in a separate OutboxEvent model, not a raw payload, recipient, URL, token, provider response or credential. Topic and operation key form a stable hash identity; topic versions identify application-owned handlers. Producers must use the exact interactive transaction that owns the business write, with a stable caller-owned operation key scoped to that business operation. Duplicate keys with different references abort; a matching existing intent is reused without changing state. This does not deduplicate the business mutation itself, authorize a handler or snapshot immutable external parameters. The referenced business data must remain available and immutable as needed.
+
+Use an additive migration and the canonical jobs schema fragment. Existing JobLog rows are not moved. The initial producer is server-only; no registration surface or automatic relay is enabled. Trusted hooks may call application-owned producer code using the transaction they already receive; direct external I/O inside a hook still cannot roll back. The public plugin SDK remains unchanged. No HTTP/GraphQL resource is registered for the outbox.
+
+Before activation: require handler allowlists and per-handler immutable request reconciliation, bounded concurrency and attempts, leases with fencing, recovery of ambiguous effects, retention policy and cross-provider transaction tests. Do not advertise exactly-once delivery. Upgrade existing projects via a reviewed provider-specific migration on a restored staging copy, preserving custom schema and migration history. To roll back the application, stop producers and retain the table/evidence; never drop pending events as a rollback. No production migration or deployment is authorized by this ADR.
+
+Dispatcher extension: application-owned opt-in only; conditional claims on a root client, fenced acknowledgement, bounded explicit safe retry, expiry quarantine and retained terminal evidence. Remote effects cannot be fenced by a database token. See docs/business-outbox.md for activation prerequisites and unresolved provider reconciliation/retention.
+
+Retention extension: explicit terminal assertion after independent operator reconciliation, and in-place reference compaction retaining primary identity and outcome. No blind replay, deletion, or public recovery route. See docs/business-outbox.md for mixed-version and operator prerequisites.

@@ -1,0 +1,38 @@
+{
+  "id": "M2-11",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/api/src/queue/queue-policy.test.ts",
+        "apps/api/src/queue/queue.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/api/src/queue/queue.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/api/src/queue/queue.processor.test.ts"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "apps/admin/components/jobs-panel.tsx",
+        "specs/M2-11-queue-reliability/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "apps/api/src/queue/queue-reliability.integration.test.ts",
+        ".github/workflows/ci.yml"
+      ]
+    }
+  ]
+}

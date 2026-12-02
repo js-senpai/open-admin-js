@@ -1,6 +1,6 @@
 # V2 Open Core — migration and release notes (development candidate)
 
-This branch is **not a stable release**. The published npm package and main branch are not changed by this work.
+V2 remains a development candidate, not a stable release. The CLI prerelease exists on npm; the runtime RC set is incomplete. See [release status](release-status.md).
 
 ## Upgrade and security
 
@@ -47,7 +47,7 @@ This branch is **not a stable release**. The published npm package and main bran
 
 GitHub Actions installs the exact candidate tarball in an isolated workspace and exercises PostgreSQL, MySQL and SQLite profiles. The runtime test checks CRUD, login, refresh replay, HttpOnly cookies, cross-origin write rejection and logout. It is not a complete penetration test or proof of production readiness.
 
-Keep the pull request in draft until CI and the outstanding P0 criteria pass. Do not publish automatically. The publish workflow is manual and main-only, requires explicit approval, and consumes the same archive after CI. Do not trigger it for this candidate.
+Keep release-affecting pull requests in draft until CI and outstanding P0 criteria pass. Do not publish automatically. The publish workflow is manual and main-only, requires explicit approval, and consumes the same archive after CI. Do not trigger it for this candidate.
 
 ## Admin redesign
 

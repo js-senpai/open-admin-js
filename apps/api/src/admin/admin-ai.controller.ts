@@ -23,7 +23,7 @@ export class AdminAiController {
   @Post("chat")
   chat(@CurrentUser() user:User,@Body() body:unknown){
     requirePermission(user,"ai.chat");
-    if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).some(k=>k!=="message"))throw new BadRequestException("Only a message is accepted");
+    if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).length!==1||!Object.hasOwn(body,"message"))throw new BadRequestException("Only a message is accepted");
     return this.ai.chat((body as {message?:unknown}).message);
   }
 }

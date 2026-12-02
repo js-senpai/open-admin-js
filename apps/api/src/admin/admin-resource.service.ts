@@ -1,6 +1,7 @@
-import { BadRequestException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { defaultFileValidation, LocalStorage } from "@openadminjs/storage";
+import { LocalStorage } from "@openadminjs/storage";
+import { validateUpload } from "./upload-validation";
 import type { ResourceConfig } from "@openadminjs/core";
 import {
   listScopeWhereClause,
@@ -9,6 +10,9 @@ import {
   shouldApplyListScope
 } from "@openadminjs/core";
 import { randomBytes, createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { resolve } from "node:path";
+import { cleanupScope, createStorageCleanupIntent, processStorageCleanup } from "./storage-cleanup";
 import { PrismaService } from "../common/prisma.service";
 import { pluginRuntime } from "../plugins/plugin-runtime";
 import { getResource, resources } from "../resources/registry";
@@ -21,9 +25,10 @@ import {
   runBeforeUpdate
 } from "../resources/resource-hooks.runner";
 import { parseWritePayload } from "./validate-resource-payload";
+import { allowedPersonalTokenScopes } from "../common/permission-policy";
 
 import { isOutOfListScope, has, systemScope, canReadField, safeData, auditSnapshot, sanitizeRecord, type UserContext } from "./resource-policy";
-import { buildWhere, buildOrderBy } from "./resource-query";
+import { buildWhere, buildOrderBy, normalizeResourceSearch, searchableResourceFields, parsePaginationInteger, RESOURCE_QUERY_LIMITS } from "./resource-query";
 type PrismaDelegate = {
   findMany(args?: unknown): Promise<unknown[]>;
   count(args?: unknown): Promise<number>;
@@ -34,8 +39,53 @@ type PrismaDelegate = {
 };
 
 @Injectable()
-export class AdminResourceService {
+export class AdminResourceService implements OnModuleInit, OnModuleDestroy {
+  private readonly storageRoot = resolve(process.env.UPLOADS_ROOT || "uploads");
+  private readonly storageVolume = process.env.OPENADMIN_STORAGE_VOLUME_ID;
+  private readonly storageScope = cleanupScope(this.storageRoot, this.storageVolume);
+  private readonly storage = new LocalStorage(this.storageRoot);
+  private cleanupTimer?: ReturnType<typeof setInterval>;
+  private cleanupBatch?: Promise<void>;
+  private stopping = false;
+
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  onModuleInit() {
+    if (this.storageVolume === undefined || this.cleanupTimer || this.stopping) return;
+    this.cleanupTimer = setInterval(() => { void this.reconcileStorageCleanup(); }, 15000);
+    this.cleanupTimer.unref();
+  }
+
+  async onModuleDestroy() {
+    this.stopping = true;
+    if (this.cleanupTimer) clearInterval(this.cleanupTimer);
+    await this.cleanupBatch;
+  }
+
+  reconcileStorageCleanup(): Promise<void> {
+    if (this.storageVolume === undefined || this.stopping) return Promise.resolve();
+    if (this.cleanupBatch) return this.cleanupBatch;
+    this.cleanupBatch = this.runStorageCleanupBatch().catch(() => {
+      console.warn("Storage cleanup reconciliation unavailable");
+    }).finally(() => { this.cleanupBatch = undefined; });
+    return this.cleanupBatch;
+  }
+
+  private async runStorageCleanupBatch() {
+    const rows = await this.prisma.jobLog.findMany({
+      where: { name: this.storageScope, status: "outbox.pending" },
+      orderBy: [{ updatedAt: "asc" }, { id: "asc" }], take: 10, select: { id: true }
+    });
+    for (const row of rows) {
+      if (this.stopping) break;
+      await this.cleanupFile(row.id);
+    }
+  }
+
+  private async cleanupFile(intentId: string) {
+    try { await processStorageCleanup(this.prisma, this.storageScope, this.storageRoot, this.storage, intentId); }
+    catch { console.warn("Storage cleanup remains pending; operator review may be required"); }
+  }
 
   listResources(user: UserContext, locale?: string) {
     return resources
@@ -61,9 +111,9 @@ export class AdminResourceService {
     user: UserContext,
     opts?: { perResourceLimit?: number; resources?: string[] }
   ): Promise<Array<{ resource: string; resourceLabel: string; id: string; title: string }>> {
-    const q = query.trim();
+    const q = normalizeResourceSearch(query);
     if (q.length < 2) return [];
-    const requestedLimit = opts?.perResourceLimit ?? 5;
+    const requestedLimit = parsePaginationInteger(opts?.perResourceLimit, 5);
     if (!Number.isSafeInteger(requestedLimit) || requestedLimit < 1) throw new BadRequestException("Invalid search limit");
     const perResourceLimit = Math.min(requestedLimit, 20);
     const whitelist = opts?.resources ? new Set(opts.resources.map((v) => v.toLowerCase())) : null;
@@ -72,14 +122,12 @@ export class AdminResourceService {
     for (const resource of resources) {
       if (whitelist && !whitelist.has(resource.name.toLowerCase())) continue;
       if (!has(user, resource.permissions.read)) continue;
-      const searchable = Object.entries(resource.fields).filter(([name, f]) => f.searchable && canReadField(resource, name, user)).map(([name]) => name);
+      const searchable = searchableResourceFields(resource,user);
       if (!searchable.length) continue;
 
       const scope = shouldApplyListScope(resource, user.permissions) ? listScopeWhereClause(resource, user.id) : undefined;
       const where = mergeWhereClauses(
-        {
-          OR: searchable.map((field) => ({ [field]: { contains: q, ...(/^(postgres|postgresql):/.test(process.env.DATABASE_URL ?? "postgresql:") ? { mode: "insensitive" } : {}) } }))
-        },
+        buildWhere(resource, {search:q}, user),
         mergeWhereClauses(scope, systemScope(resource))
       );
       const rows = await this.delegate(resource).findMany({
@@ -103,15 +151,15 @@ export class AdminResourceService {
   async list(name: string, query: Record<string, unknown>, user: UserContext) {
     const resource = this.authorizedResource(name, user, "read");
     const delegate = this.delegate(resource);
-    const page = Number(query.page ?? 1);
-    const requestedLimit = Number(query.limit ?? 20);
+    const page = parsePaginationInteger(query.page, 1);
+    const requestedLimit = parsePaginationInteger(query.limit, 20);
     if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(requestedLimit) || requestedLimit < 1) throw new BadRequestException({ message: "Invalid pagination", code: "PAGINATION_INVALID" });
     const limit = Math.min(requestedLimit, 100);
-    if (!Number.isSafeInteger((page - 1) * limit)) throw new BadRequestException("Invalid pagination offset");
+    if (!Number.isSafeInteger((page - 1) * limit) || (page - 1) * limit > RESOURCE_QUERY_LIMITS.offset) throw new BadRequestException("Invalid pagination offset");
     const baseWhere = buildWhere(resource, query, user);
     const scope = shouldApplyListScope(resource, user.permissions) ? listScopeWhereClause(resource, user.id) : undefined;
     const where = mergeWhereClauses(baseWhere, mergeWhereClauses(scope, systemScope(resource)));
-    const orderBy = buildOrderBy(resource, String(query.sort ?? "createdAt:desc"), user);
+    const orderBy = buildOrderBy(resource, (query.sort === undefined ? "createdAt:desc" : query.sort) as string, user);
     const [data, total] = await Promise.all([
       delegate.findMany({ where, orderBy, skip: (page - 1) * limit, take: limit }),
       delegate.count({ where })
@@ -140,7 +188,7 @@ export class AdminResourceService {
     if (name === "api-tokens") {
       const label = typeof data.name === "string" ? data.name.trim() : "";
       const scopes = Array.isArray(data.scopes) ? [...new Set(data.scopes)] : [];
-      const allowed = new Set(resources.filter(r => !["api-tokens","settings","audit-logs","users","job-logs","webhook-logs"].includes(r.name) && has(user,r.permissions.read)).map(r=>r.permissions.read));
+      const allowed = new Set(allowedPersonalTokenScopes(resources, user.permissions));
       if (!label || label.length > 120 || !scopes.length || scopes.length > 50 || !scopes.every(s=>typeof s==="string" && allowed.has(s))) throw new BadRequestException("Choose explicit permitted resource read scopes");
       const plainToken = "oajs_" + randomBytes(32).toString("base64url");
       const created = await this.prisma.$transaction(async tx => {
@@ -153,78 +201,85 @@ export class AdminResourceService {
 
     const payload = safeData(resource, data, "create", user);
     const hookUser = { id: user.id, email: user.email ?? "", permissions: user.permissions };
-    await runBeforeCreate(name, resource, hookUser, this.prisma, payload);
-    const validated = parseWritePayload(resource, "create", safeData(resource, payload, "create", user));
-    if (name === "notifications") validated.userId = user.id;
-
     const record = await this.prisma.$transaction(async (tx) => {
       const txDelegate = (tx as unknown as Record<string, PrismaDelegate>)[resource.model];
       if (!txDelegate) throw new NotFoundException({ message: "Prisma model not found", code: "MODEL_NOT_FOUND" });
+      await runBeforeCreate(name, resource, hookUser, tx, payload);
+      const validated = parseWritePayload(resource, "create", safeData(resource, payload, "create", user));
+      if (name === "notifications") validated.userId = user.id;
+      if (name === "files" && ["filename", "path", "mimeType", "size"].some(key => validated[key] !== data[key])) {
+        throw new BadRequestException("Resource hooks must not change stored file metadata");
+      }
       const created = await txDelegate.create({ data: validated });
       await tx.auditLog.create({
         data: { userId: user.id, resource: name, resourceId: (created as { id?: string }).id, action: "create", before: Prisma.JsonNull, after: auditSnapshot(resource, created) as object }
       });
+      await runAfterCreate(name, resource, hookUser, tx, payload, created);
       return created;
     });
-
-    await runAfterCreate(name, resource, hookUser, this.prisma, payload, record);
     return sanitizeRecord(resource, record, user);
   }
 
   async update(name: string, id: string, data: Record<string, unknown>, user: UserContext) {
     const resource = this.authorizedResource(name, user, "update");
-    const delegate = this.delegate(resource);
-    const before = await delegate.findUnique({ where: { id } });
-    if (!before) throw new NotFoundException({ message: "Record not found", code: "NOT_FOUND" });
-    if (isOutOfListScope(resource, user, before)) {
-      throw new NotFoundException({ message: "Record not found", code: "NOT_FOUND" });
-    }
     const payload = safeData(resource, data, "edit", user);
     const hookUser = { id: user.id, email: user.email ?? "", permissions: user.permissions };
-    await runBeforeUpdate(name, resource, hookUser, this.prisma, id, payload);
-    const validated = parseWritePayload(resource, "edit", safeData(resource, payload, "edit", user));
     const scope = shouldApplyListScope(resource, user.permissions) ? listScopeWhereClause(resource, user.id) : undefined;
-
     const record = await this.prisma.$transaction(async (tx) => {
       const txDelegate = (tx as unknown as Record<string, PrismaDelegate>)[resource.model];
       if (!txDelegate) throw new NotFoundException({ message: "Prisma model not found", code: "MODEL_NOT_FOUND" });
-      const updated = await txDelegate.update({ where: { id, ...(scope ?? {}), ...(systemScope(resource) ?? {}) }, data: validated });
+      const where = { id, ...(scope ?? {}), ...(systemScope(resource) ?? {}) };
+      const before = await txDelegate.findUnique({ where });
+      if (!before || isOutOfListScope(resource, user, before)) throw new NotFoundException({ message: "Record not found", code: "NOT_FOUND" });
+      await runBeforeUpdate(name, resource, hookUser, tx, id, payload);
+      const validated = parseWritePayload(resource, "edit", safeData(resource, payload, "edit", user));
+      const jsonFields = Object.keys(validated).filter(field => resource.fields[field]?.type === "json");
+      if (jsonFields.length) {
+        // A trusted hook can modify the row in the same transaction. Re-read
+        // before checking redacted JSON so its changes are not overwritten blindly.
+        const current = await txDelegate.findUnique({ where });
+        if (!current || isOutOfListScope(resource, user, current)) throw new NotFoundException("Record not found");
+        const visible = sanitizeRecord(resource, current, user) as Record<string, unknown>;
+        for (const field of jsonFields) {
+          if (!Object.hasOwn(visible, field) || !isDeepStrictEqual(visible[field], (current as Record<string, unknown>)[field])) {
+            throw new ForbiddenException({ message: "JSON contains hidden values; use an authorized dedicated editor", code: "JSON_REDACTED_WRITE_DENIED" });
+          }
+        }
+      }
+      const updated = await txDelegate.update({ where, data: validated });
       await tx.auditLog.create({
         data: { userId: user.id, resource: name, resourceId: id, action: "update", before: auditSnapshot(resource, before) as object, after: auditSnapshot(resource, updated) as object }
       });
+      await runAfterUpdate(name, resource, hookUser, tx, id, payload, before, updated);
       return updated;
-    });
-
-    await runAfterUpdate(name, resource, hookUser, this.prisma, id, payload, before, record);
+    }, { isolationLevel: "Serializable" });
     return sanitizeRecord(resource, record, user);
   }
 
   async delete(name: string, id: string, user: UserContext) {
     const resource = this.authorizedResource(name, user, "delete");
-    const delegate = this.delegate(resource);
-    const before = await delegate.findUnique({ where: { id } });
-    if (!before) throw new NotFoundException({ message: "Record not found", code: "NOT_FOUND" });
-    if (isOutOfListScope(resource, user, before)) {
-      throw new NotFoundException({ message: "Record not found", code: "NOT_FOUND" });
-    }
     const hookUser = { id: user.id, email: user.email ?? "", permissions: user.permissions };
-    await runBeforeDelete(name, resource, hookUser, this.prisma, id);
-
-    await this.prisma.$transaction(async (tx) => {
+    const cleanup = await this.prisma.$transaction(async (tx) => {
       const txDelegate = (tx as unknown as Record<string, PrismaDelegate>)[resource.model];
       if (!txDelegate) throw new NotFoundException({ message: "Prisma model not found", code: "MODEL_NOT_FOUND" });
       const scope = shouldApplyListScope(resource, user.permissions) ? listScopeWhereClause(resource, user.id) : undefined;
-      await txDelegate.delete({ where: { id, ...(scope ?? {}), ...(systemScope(resource) ?? {}) } });
+      const where = { id, ...(scope ?? {}), ...(systemScope(resource) ?? {}) };
+      const current = await txDelegate.findUnique({ where });
+      if (!current || isOutOfListScope(resource, user, current)) throw new NotFoundException({ message: "Record not found", code: "NOT_FOUND" });
+      await runBeforeDelete(name, resource, hookUser, tx, id);
+      await txDelegate.delete({ where });
       await tx.auditLog.create({
-        data: { userId: user.id, resource: name, resourceId: id, action: "delete", before: auditSnapshot(resource, before) as object, after: Prisma.JsonNull }
+        data: { userId: user.id, resource: name, resourceId: id, action: "delete", before: auditSnapshot(resource, current) as object, after: Prisma.JsonNull }
       });
-    });
+      await runAfterDelete(name, resource, hookUser, tx, id);
+      return name === "files"
+        ? createStorageCleanupIntent(tx, this.storageScope, id, (current as Record<string,unknown>).path)
+        : null;
+    }, { isolationLevel: "Serializable" });
 
-    if (name === "files") {
-      const path = String((before as Record<string,unknown>).path ?? "");
-      await new LocalStorage().delete(path).catch(() => console.warn("Storage cleanup requires operator review", id));
-    }
-    await runAfterDelete(name, resource, hookUser, this.prisma, id);
+    // The intent and metadata deletion are committed together. A failed unlink
+    // must not turn a successful metadata deletion into a failed API response.
+    if (cleanup) await this.cleanupFile(cleanup.id);
     return { ok: true };
   }
 
@@ -346,68 +401,52 @@ export class AdminResourceService {
   ): Promise<Record<string, unknown>> {
     this.authorizedResource("files", user, "create");
     if (input.targetPath !== undefined) throw new BadRequestException({ message: "Custom upload paths are not allowed", code: "UPLOAD_PATH_INVALID" });
-    const filename = String(input.filename ?? "").trim();
-    const mimeType = String(input.mimeType ?? "").trim().toLowerCase();
-    const rawBase64 = String(input.contentBase64 ?? "").trim();
-    if (!filename || !mimeType || !rawBase64) {
-      throw new BadRequestException({ message: "filename, mimeType and contentBase64 are required", code: "UPLOAD_INVALID" });
-    }
-    if (!defaultFileValidation.mimeTypes.includes(mimeType)) {
-      throw new BadRequestException({ message: "MIME type is not allowed", code: "UPLOAD_MIME_DENIED" });
-    }
-
-    if (rawBase64.length > Math.ceil(defaultFileValidation.maxSizeBytes / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(rawBase64) || rawBase64.length % 4 !== 0) throw new BadRequestException("Invalid or oversized base64");
-    let contentBase64 = rawBase64;
-    for (const mediaHook of pluginRuntime.getMediaHooks()) {
-      await mediaHook.beforeStore?.({
-        filename,
-        mimeType,
-        size: Math.floor((contentBase64.length * 3) / 4),
-        contentBase64,
-        user: { ...user, email: user.email ?? "" }
-      });
-      const transformed = await mediaHook.transform?.({
-        filename,
-        mimeType,
-        contentBase64,
-        user: { ...user, email: user.email ?? "" }
-      });
-      if (transformed) {
-        contentBase64 = transformed.contentBase64;
+    let current = validateUpload(input);
+    const mediaHooks = pluginRuntime.getMediaHooks();
+    const hookUser = { ...user, email: user.email ?? "" };
+    for (const mediaHook of mediaHooks) {
+      const { filename, mimeType, contentBase64, bytes } = current;
+      await mediaHook.beforeStore?.({ filename, mimeType, size: bytes.length, contentBase64, user: hookUser });
+      const transformed = await mediaHook.transform?.({ filename, mimeType, contentBase64, user: hookUser });
+      if (transformed !== undefined) {
+        if (!transformed || typeof transformed !== "object") throw new BadRequestException("Invalid media transformation");
+        current = validateUpload({
+          filename: transformed.filename === undefined ? filename : transformed.filename,
+          mimeType: transformed.mimeType === undefined ? mimeType : transformed.mimeType,
+          contentBase64: transformed.contentBase64
+        });
       }
     }
 
-    const fileBuffer = Buffer.from(contentBase64, "base64");
-    if (fileBuffer.byteLength > defaultFileValidation.maxSizeBytes) {
-      throw new BadRequestException({ message: "File is too large", code: "UPLOAD_TOO_LARGE" });
-    }
-
-    const signatures: Record<string, (buffer: Buffer) => boolean> = {
-      "image/png": b => b.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])),
-      "image/jpeg": b => b[0] === 255 && b[1] === 216 && b[2] === 255,
-      "image/webp": b => b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP",
-      "application/pdf": b => b.toString("ascii", 0, 5) === "%PDF-",
-      "text/plain": b => !b.includes(0)
-    };
-    if (!signatures[mimeType]?.(fileBuffer)) throw new BadRequestException("File content does not match MIME type");
-    const storage = new LocalStorage();
-    const stored = await storage.put(fileBuffer,{filename,path:"",mimeType,size:fileBuffer.length});
+    const { filename, mimeType, bytes } = current;
+    const storage = this.storage;
+    const stored = await storage.put(bytes, { filename, path: "", mimeType, size: bytes.length });
     let record: unknown;
     try {
       record = await this.createRecord("files", stored, user);
     } catch (error) {
-      await storage.delete(stored.path).catch(()=>undefined);
+      // A transport/commit failure can be ambiguous. Preserve bytes unless
+      // the application explicitly rejected the transaction and no reference exists.
+      if (error instanceof BadRequestException) {
+        try {
+          const reference = await this.prisma.fileAsset.findFirst({ where: { path: stored.path }, select: { id: true } });
+          if (!reference) await storage.delete(stored.path);
+          else console.warn("Upload bytes retained for operator reconciliation");
+        } catch { console.warn("Upload bytes retained for operator reconciliation"); }
+      } else console.warn("Upload bytes retained for operator reconciliation");
       throw error;
     }
 
-    for (const mediaHook of pluginRuntime.getMediaHooks()) {
-      await mediaHook.afterStore?.({
-        fileId: String((record as Record<string, unknown>).id ?? ""),
-        filename,
-        mimeType,
-        size: fileBuffer.byteLength,
-        user: { ...user, email: user.email ?? "" }
-      });
+    for (const mediaHook of mediaHooks) {
+      try {
+        await mediaHook.afterStore?.({
+          fileId: String((record as Record<string, unknown>).id ?? ""),
+          filename, mimeType, size: bytes.length, user: hookUser
+        });
+      } catch {
+        // The file and metadata are committed. Reporting a failed upload would invite duplicates.
+        console.warn("Post-commit media hook failed; operator review required");
+      }
     }
 
     return record as Record<string, unknown>;
@@ -419,7 +458,7 @@ export class AdminResourceService {
     if (!file) throw new NotFoundException("File not found");
     const resource = this.authorizedResource("files",user,"read");
     if (isOutOfListScope(resource,user,file)) throw new NotFoundException("File not found");
-    try { return {filename:file.filename, bytes:await new LocalStorage().read(file.path)}; }
+    try { return {filename:file.filename, bytes:await this.storage.read(file.path)}; }
     catch { throw new NotFoundException("File unavailable"); }
   }
 

@@ -1,0 +1,2 @@
+# Plan
+One executor acts sequentially as product/spec, implementer and fresh reviewer. Start from c9dd9fa4f7d1013592e8c4faa19831a63aaa31c7. Keep the draft CI economy: one branch ref update, no dispatch. Add regression fixtures first, implement a bounded query helper and native modal shell, inspect focus and cancellation, extend existing installed smoke if feasible, document actual tests and blockers. Do not alter release gates.

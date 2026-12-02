@@ -1,0 +1,15 @@
+{
+  "id": "M0-05",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "scripts/ai/ci-economy.test.mjs",
+        ".github/workflows/ci.yml",
+        ".github/workflows/quality-gates.yml",
+        ".github/workflows/engineering-baseline.yml",
+        ".github/workflows/runtime-codeql-diagnostics.yml"
+      ]
+    }
+  ]
+}

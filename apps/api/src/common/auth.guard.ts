@@ -14,6 +14,9 @@ import { createHash } from "node:crypto";
 import { DEFAULT_AUTH_REALM } from "@openadminjs/permissions";
 import { PrismaService } from "./prisma.service";
 import { AUTH_REALM_KEY } from "./auth-realm.decorator";
+import { PERSONAL_API_TOKEN_KEY } from "./personal-api-token.decorator";
+import { effectivePersonalTokenScopes } from "./permission-policy";
+import { resources } from "../resources/registry";
 
 export type RequestUser = {
   id: string;
@@ -99,13 +102,16 @@ export class AuthGuard implements CanActivate {
   private async authenticateApiToken(context: ExecutionContext, request: {user?:RequestUser}, token:string) {
     const denied = () => new UnauthorizedException("Invalid API token");
     if (!/^oajs_[A-Za-z0-9_-]{43}$/.test(token) || context.getType() !== "http") throw denied();
-    const req = context.switchToHttp().getRequest<{method:string;path:string}>();
-    // Personal keys are intentionally read-only and cannot access auth, settings, jobs, AI or plugin APIs.
-    if (req.method !== "GET" || !/^\/admin\/resources(?:\/|$)/.test(req.path) || req.path === "/admin/resources/overview") throw new ForbiddenException("API token route not allowed");
+    const req = context.switchToHttp().getRequest<{method:string}>();
+    const requiredRealm = this.reflector.getAllAndOverride<string>(AUTH_REALM_KEY, [context.getHandler(), context.getClass()]);
+    // Authorize by the resolved handler, not raw path spelling (case, slash, encoding).
+    if (req.method !== "GET" || requiredRealm !== "admin" || this.reflector.get<boolean>(PERSONAL_API_TOKEN_KEY, context.getHandler()) !== true) {
+      throw new ForbiddenException("API token route not allowed");
+    }
     const entry = await this.prisma.apiToken.findUnique({where:{tokenHash:createHash("sha256").update(token).digest("hex")},include:{user:{include:{roles:{include:{role:{include:{permissions:{include:{permission:true}}}}}}}}}});
     if (!entry || entry.revokedAt || entry.user.status !== "active" || !Array.isArray(entry.scopes)) throw denied();
     const live = entry.user.roles.filter(x=>x.role.realm==="admin").flatMap(x=>x.role.permissions.map(p=>p.permission.name));
-    const permissions = entry.scopes.filter((x):x is string=>typeof x==="string" && x.endsWith(".read") && !["api-tokens.read","settings.read","audit-logs.read","users.read","jobs.read","webhook-logs.read"].includes(x) && (live.includes("*")||live.includes(x)));
+    const permissions = effectivePersonalTokenScopes(resources, entry.scopes, live);
     if (!permissions.length) throw denied();
     request.user={id:entry.userId,sessionId:entry.id,realm:"admin",email:entry.user.email,roles:[],permissions};
     return true;

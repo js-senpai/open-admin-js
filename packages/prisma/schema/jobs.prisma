@@ -7,3 +7,25 @@ model JobLog {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+model OutboxEvent {
+  id        String   @id
+  topic     String
+  reference String
+  status    String   @default("pending")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  attempts  Int      @default(0)
+  nextAttemptAt DateTime @default(now())
+  leaseToken String?
+  leaseUntil DateTime?
+  archivedAt DateTime?
+  referenceDigest String?
+  resolutionDigest String?
+  resolvedAt DateTime?
+
+  @@index([status, createdAt, id])
+  @@index([status, nextAttemptAt, createdAt, id])
+  @@index([status, leaseUntil, id])
+  @@index([status, archivedAt, updatedAt, id])
+}

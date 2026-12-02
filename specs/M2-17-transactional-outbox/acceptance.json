@@ -1,0 +1,144 @@
+{
+  "id": "M2-17",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/api/src/queue/queue.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/api/src/queue/queue.service.test.ts",
+        "apps/api/src/queue/queue-reliability.integration.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/api/src/queue/queue-reliability.integration.test.ts",
+        ".github/workflows/ci.yml"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "docs/queue-reliability.md",
+        "architecture/adr/0002-maintenance-outbox.md",
+        "specs/M2-17-transactional-outbox/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "apps/api/src/store/payment/payment-reconciliation.test.ts",
+        "docs/queue-reliability.md"
+      ]
+    },
+    {
+      "id": "AC-06",
+      "tests": [
+        "apps/api/src/admin/storage-cleanup.test.ts",
+        "apps/api/src/admin/admin-resource.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-07",
+      "tests": [
+        "apps/api/src/admin/resource-transactions.integration.test.ts",
+        "docs/storage-security.md",
+        ".github/workflows/ci.yml"
+      ]
+    },
+    {
+      "id": "AC-08",
+      "tests": [
+        "apps/api/src/mail/mail-delivery.test.ts",
+        "apps/api/src/mail/mail.service.test.ts",
+        "docs/mail-delivery.md",
+        "apps/api/src/auth/session-security.integration.test.ts"
+      ]
+    },
+    {
+      "id": "AC-09",
+      "tests": [
+        "apps/api/src/auth/auth.service.test.ts",
+        "apps/api/src/auth/session-security.integration.test.ts",
+        "docs/mail-delivery.md",
+        ".github/workflows/ci.yml"
+      ]
+    },
+    {
+      "id": "AC-10",
+      "tests": [
+        "packages/payments/src/idempotency.test.ts",
+        "packages/payments/src/provider-security.test.ts",
+        "docs/payment-sdk-idempotency.md"
+      ]
+    },
+    {
+      "id": "AC-11",
+      "tests": [
+        "packages/payments/src/idempotency.test.ts",
+        "packages/payments/src/runtime.test.ts",
+        "docs/payment-sdk-idempotency.md",
+        "scripts/runtime-consumer.mjs"
+      ]
+    },
+    {
+      "id": "AC-12",
+      "tests": [
+        "apps/api/src/outbox/business-outbox.test.ts",
+        "packages/prisma/schema/jobs.prisma",
+        "prisma/migrations/20261129160200_business_outbox/migration.sql",
+        "architecture/adr/0003-business-outbox.md"
+      ]
+    },
+    {
+      "id": "AC-13",
+      "tests": [
+        "apps/api/src/admin/resource-transactions.integration.test.ts",
+        ".github/workflows/ci.yml",
+        "specs/M2-17-transactional-outbox/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-14",
+      "tests": [
+        "apps/api/src/outbox/dispatcher.test.mjs",
+        "apps/api/src/admin/resource-transactions.integration.test.ts",
+        "packages/prisma/schema/jobs.prisma",
+        "prisma/migrations/20261129211200_outbox_dispatch/migration.sql"
+      ]
+    },
+    {
+      "id": "AC-15",
+      "tests": [
+        "apps/api/src/outbox/dispatcher.test.mjs",
+        "apps/api/src/admin/resource-transactions.integration.test.ts",
+        "docs/business-outbox.md",
+        "specs/M2-17-transactional-outbox/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-16",
+      "tests": [
+        "apps/api/src/outbox/retention.test.mjs",
+        "apps/api/src/admin/resource-transactions.integration.test.ts",
+        "docs/business-outbox.md"
+      ]
+    },
+    {
+      "id": "AC-17",
+      "tests": [
+        "apps/api/src/outbox/retention.test.mjs",
+        "apps/api/src/outbox/business-outbox.test.ts",
+        "apps/api/src/admin/resource-transactions.integration.test.ts",
+        "packages/prisma/schema/jobs.prisma",
+        "prisma/migrations/20261130102200_outbox_retention/migration.sql",
+        "specs/M2-17-transactional-outbox/acceptance.md"
+      ]
+    }
+  ]
+}

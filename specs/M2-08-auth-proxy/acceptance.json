@@ -1,0 +1,31 @@
+{
+  "id": "M2-08",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/admin/app/api/backend/[...path]/route.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/admin/lib/auth-proxy.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/admin/lib/auth-proxy.test.ts",
+        "apps/admin/app/api/auth/refresh/route.test.ts"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "scripts/installed-smoke.mjs",
+        "docs/m2-security-review.md"
+      ]
+    }
+  ]
+}
