@@ -64,7 +64,6 @@
       "id": "AC-10",
       "tests": [
         "apps/admin/app/notifications/page.test.tsx",
-        "apps/api/src/admin/admin-resource.service.test.ts",
         "apps/api/src/admin/admin-resource.service.test.ts"
       ]
     },

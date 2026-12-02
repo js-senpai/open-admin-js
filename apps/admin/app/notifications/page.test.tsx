@@ -41,3 +41,15 @@ it("aborts inbox loading on unmount",()=>{
  let signal:AbortSignal|undefined;vi.mocked(api).mockImplementationOnce((_path,options)=>{signal=options?.signal as AbortSignal;return new Promise(()=>{});});
  const view=mount();expect(signal?.aborted).toBe(false);view.unmount();expect(signal?.aborted).toBe(true);
 });
+
+it("shows delete only with delete permission and confirms before removal",async()=>{
+ vi.spyOn(window,"confirm").mockReturnValue(true);
+ vi.mocked(api).mockResolvedValueOnce(response()).mockResolvedValueOnce({ok:true}).mockResolvedValueOnce(response([]));
+ const view=mount(["notifications.read","notifications.delete"]);
+ await waitFor(()=>expect(view.getByText("Maintenance notice")).toBeTruthy());
+ expect(view.queryByRole("button",{name:"Mark read"})).toBeNull();
+ fireEvent.click(view.getByRole("button",{name:"Delete"}));
+ await waitFor(()=>expect(view.getByText("No notifications yet.")).toBeTruthy());
+ expect(vi.mocked(api).mock.calls[1]?.[0]).toBe("/admin/resources/notifications/note%2F1");
+ expect(vi.mocked(api).mock.calls[1]?.[1]).toMatchObject({method:"DELETE"});
+});
