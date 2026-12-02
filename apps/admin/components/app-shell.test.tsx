@@ -105,3 +105,18 @@ it("closes mobile navigation on desktop resize or native cancel",async()=>{
  fireEvent(dialog,new Event("cancel",{cancelable:true}));
  expect(dialog.hasAttribute("open")).toBe(false);
 });
+
+it("groups operational screens and gates links by server-provided grants",async()=>{
+ const notification:ResourceMeta={name:"notifications",label:"Notifications",permissions:{read:"notifications.read"},fields:{}};
+ const audit:ResourceMeta={name:"audit-logs",label:"Audit Logs",permissions:{read:"audit-logs.read"},fields:{}};
+ const jobs:ResourceMeta={name:"job-logs",label:"Job Logs",permissions:{read:"jobs.read"},fields:{}};
+ vi.mocked(api).mockResolvedValueOnce({email:"fixture@example.test",permissions:["jobs.read","notifications.read","audit-logs.read"]}).mockResolvedValueOnce([notification,audit,jobs]).mockResolvedValueOnce({enabled:false});
+ const view=mount();await waitFor(()=>expect(view.getByRole("link",{name:"Jobs"})).toBeTruthy());
+ expect(view.getByRole("link",{name:"Job logs"}).getAttribute("href")).toBe("/resources/job-logs");
+ expect(view.getByRole("link",{name:"Notifications"}).getAttribute("href")).toBe("/notifications");
+ expect(view.getByRole("link",{name:"Audit logs"}).getAttribute("href")).toBe("/audit-logs");
+});
+it("does not show Jobs when jobs.read is absent",async()=>{
+ vi.mocked(api).mockResolvedValueOnce({email:"fixture@example.test",permissions:["posts.read"]}).mockResolvedValueOnce([meta]).mockResolvedValueOnce({enabled:false});
+ const view=mount();await waitFor(()=>expect(view.getByRole("link",{name:"Posts"})).toBeTruthy());expect(view.queryByRole("link",{name:"Jobs"})).toBeNull();
+});

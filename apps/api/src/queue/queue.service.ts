@@ -71,7 +71,7 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
   async getStats() {
     const [telemetry, recent] = await Promise.all([
       this.counts(),
-      this.prisma.jobLog.findMany({ orderBy: { createdAt: "desc" }, take: 10 })
+      this.prisma.jobLog.findMany({ orderBy: { createdAt: "desc" }, take: 10, select: { id: true, name: true, status: true, createdAt: true } })
     ]);
     return { ...telemetry, recent };
   }

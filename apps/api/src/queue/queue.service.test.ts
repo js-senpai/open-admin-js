@@ -139,4 +139,13 @@ describe("QueueService", () => {
     expect(mock.add).not.toHaveBeenCalled();
     expect(rows.get(intentId())?.status).toBe("outbox.invalid");
   });
+  it("returns only non-sensitive telemetry columns in recent job history", async () => {
+    const { service, findMany } = fixture();
+    await service.getStats();
+    expect(findMany).toHaveBeenCalledWith({
+      orderBy: { createdAt: "desc" }, take: 10,
+      select: { id: true, name: true, status: true, createdAt: true }
+    });
+  });
+
 });

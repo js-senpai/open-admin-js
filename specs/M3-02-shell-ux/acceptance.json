@@ -51,6 +51,28 @@
         "apps/admin/lib/locale.test.ts",
         "apps/admin/app/settings/page.test.tsx"
       ]
+    },
+    {
+      "id": "AC-09",
+      "tests": [
+        "apps/admin/components/jobs-panel.test.tsx",
+        "apps/api/src/queue/queue.service.test.ts",
+        "apps/admin/components/app-shell.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-10",
+      "tests": [
+        "apps/admin/app/notifications/page.test.tsx",
+        "apps/api/src/admin/admin-resource.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-11",
+      "tests": [
+        "apps/api/src/admin/admin-resource.service.test.ts",
+        "apps/admin/app/resources/[resource]/page.tsx"
+      ]
     }
   ]
 }

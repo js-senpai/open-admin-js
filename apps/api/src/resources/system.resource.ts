@@ -28,7 +28,8 @@ export const auditLogsResource = defineResource({
     id: { type: "id", create: false, edit: false, list: false },
     action: { type: "badge", label: "Action", filterable: true },
     resource: { type: "text", label: "Resource", filterable: true },
-    resourceId: { type: "text", label: "Resource ID", list: false },
+    userId: { type: "text", label: "Actor ID", searchable: true, filterable: true },
+    resourceId: { type: "text", label: "Record ID", searchable: true, filterable: true },
     before: { type: "json", label: "Before", list: false },
     after: { type: "json", label: "After", list: false },
     createdAt: { type: "datetime", label: "Created", create: false, edit: false, sortable: true }

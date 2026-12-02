@@ -31,3 +31,8 @@ AC-06/07 implements volume-scoped durable local metadata deletion; see [storage 
 AC-08/09 adds one-shot durable claims to built-in API mail methods and serializes repeated password-reset requests; see [mail delivery](mail-delivery.md). It deliberately does not replay SMTP or secret-bearing payloads. General outbox, SDK idempotency, retention and provider acceptance remain open.
 
 AC-10/11 introduces optional caller-owned SDK idempotency keys for checkout and refunds; see [Payments SDK idempotency](payment-sdk-idempotency.md). Existing API keys remain unchanged. Generic transactional insertion, handler fencing, retention and live provider reconciliation remain open.
+
+
+## Admin operational telemetry projection
+
+The admin Jobs screen receives only job ID, name, status and creation time for its ten recent history rows. It must not expose stored payloads or error details through queue telemetry. `jobs.read` gates telemetry; `jobs.dispatch` separately gates the maintenance demo action. An uncertain POST retains its in-memory requestId for an explicit retry. The screen never invents zero queue counts while Redis is disabled or unavailable, and it does not automatically create a new request key after a terminal failure.
