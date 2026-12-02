@@ -280,5 +280,6 @@ it("enforces notification owner scope unless the all-notifications grant is expl
  const allFindMany=vi.fn().mockResolvedValue([]),allCount=vi.fn().mockResolvedValue(0);
  const all=new AdminResourceService(prismaMock({notification:{findMany:allFindMany,count:allCount}}));
  await all.list("notifications",{}, {id:"admin-1",permissions:["notifications.read","notifications.read.all"]});
- expect(allFindMany.mock.calls[0]?.[0].where).not.toHaveProperty("userId");
+ const allWhere=allFindMany.mock.calls[0]?.[0]?.where as Record<string,unknown>|undefined;
+ expect(allWhere?.userId).toBeUndefined();
 });

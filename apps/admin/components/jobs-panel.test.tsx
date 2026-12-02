@@ -31,7 +31,7 @@ it("reuses the same request ID after uncertain dispatch and refreshes after ackn
 it("does not fabricate queue counts when Redis is disabled",async()=>{
  vi.mocked(api).mockResolvedValueOnce({...stats,availability:"disabled"});const view=mount(["jobs.read","jobs.dispatch"]);
  await waitFor(()=>expect(view.getByText(/Redis is not configured/)).toBeTruthy());
- expect(view.getByLabelText("waiting jobs").textContent).toBe("—");expect(view.getByRole("button",{name:"Dispatch sync job"})).toBeDisabled();
+ expect(view.getByLabelText("waiting jobs").textContent).toBe("—");expect((view.getByRole("button",{name:"Dispatch sync job"}) as HTMLButtonElement).disabled).toBe(true);
 });
 it("aborts telemetry reads on unmount",()=>{
  let signal:AbortSignal|undefined;vi.mocked(api).mockImplementationOnce((_path,options)=>{signal=options?.signal as AbortSignal;return new Promise(()=>{});});

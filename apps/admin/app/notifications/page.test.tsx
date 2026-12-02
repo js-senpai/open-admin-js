@@ -7,7 +7,7 @@ import {ResourceAccessContext} from "../../components/resource-access-context";
 import {api} from "../../lib/api";
 vi.mock("../../components/app-shell",()=>({AppShell:({children}:{children:React.ReactNode})=><>{children}</>}));
 vi.mock("../../lib/api",()=>({api:vi.fn()}));
-const row={id:"note/1",title:"Maintenance notice",body:"Scheduled work",readAt:null,createdAt:"2026-11-30T10:00:00.000Z"};
+const row:{id:string;title:string;body:string|null;readAt:string|null;createdAt:string}={id:"note/1",title:"Maintenance notice",body:"Scheduled work",readAt:null,createdAt:"2026-11-30T10:00:00.000Z"};
 const response=(data=[row])=>({data,meta:{total:data.length,page:1,limit:20,pages:1}});
 function mount(grants:string[]|null=["notifications.read"]){return render(<ResourceAccessContext.Provider value={{grants,loading:false}}><NotificationsPage/></ResourceAccessContext.Provider>);}
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.resetAllMocks();vi.unstubAllGlobals();});

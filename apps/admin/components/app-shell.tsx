@@ -14,7 +14,7 @@ type Session={me:Me;resources:ResourceMeta[]};
 type SearchResult={key:string;hits?:ReturnType<typeof workspaceHitLinks>;failed?:boolean};
 type Modal="navigation"|"search"|null;
 const icons={FileText,Users,Image,History,Bell,Settings,Database,Gauge,Puzzle};
-const direct:Record<string,string>={"api-tokens":"/api-tokens",files:"/files","audit-logs":"/audit-logs",notifications:"/notifications"};
+const direct:Record<string,string>={"api-tokens":"/api-tokens",files:"/files",notifications:"/notifications"};
 function resourceHref(resource:ResourceMeta) {
   return Object.hasOwn(direct,resource.name) ? direct[resource.name]! : "/resources/"+encodeURIComponent(resource.name);
 }

@@ -33,7 +33,7 @@ function NotificationsContent(){
  async function createNotification(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault();if(!canCreate||!title.trim()||mutationInFlight.current)return;
   mutationInFlight.current=true;setMutation("create");setError("");
-  try{await api("/admin/resources/notifications",{method:"POST",body:JSON.stringify({title:title.trim(),body:body.trim()||null})});setTitle("");setBody("");setRevision(value=>value+1);}
+  try{await api("/admin/resources/notifications",{method:"POST",body:JSON.stringify({title:title.trim(),body:body.trim()||null})});setTitle("");setBody("");setPage(1);setRevision(value=>value+1);}
   catch{setError("Unable to create the notification. Review your access and try again.");}
   finally{mutationInFlight.current=false;setMutation("");}
  }
