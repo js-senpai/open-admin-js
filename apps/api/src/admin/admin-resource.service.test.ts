@@ -269,6 +269,7 @@ it("exposes useful actor and record identifiers in read-only audit metadata",()=
  expect(audit?.permissions).toEqual({read:"audit-logs.read"});
  expect(audit?.fields.userId).toMatchObject({type:"text",searchable:true,filterable:true});
  expect(audit?.fields.resourceId).toMatchObject({type:"text",searchable:true,filterable:true});
+ expect(audit?.fields.before).toBeUndefined();expect(audit?.fields.after).toBeUndefined();
  expect(audit?.fields.ipAddress).toBeUndefined();expect(audit?.fields.userAgent).toBeUndefined();
 });
 

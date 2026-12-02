@@ -19,7 +19,7 @@ it("reuses the same request ID after uncertain dispatch and refreshes after ackn
  vi.stubGlobal("crypto",{randomUUID:()=>"123e4567-e89b-42d3-a456-426614174000"});
  vi.mocked(api).mockResolvedValueOnce(stats).mockRejectedValueOnce(new ApiError("private server detail",503)).mockResolvedValueOnce({id:"j1"}).mockResolvedValueOnce(stats);
  const view=mount(["jobs.read","jobs.dispatch"]);
- await waitFor(()=>expect(view.getByRole("button",{name:"Dispatch sync job"})).toBeTruthy());
+ await waitFor(()=>expect((view.getByRole("button",{name:"Dispatch sync job"}) as HTMLButtonElement).disabled).toBe(false));
  fireEvent.click(view.getByRole("button",{name:"Dispatch sync job"}));
  await waitFor(()=>expect(view.getByRole("button",{name:"Retry sync job"})).toBeTruthy());
  expect(view.getByRole("alert").textContent).toContain("outcome is unknown");expect(view.queryByText("private server detail")).toBeNull();

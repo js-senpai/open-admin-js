@@ -17,7 +17,7 @@ Preserve Open Core styling and same-origin BFF, session cookies and server autho
 
 - AC-09: Jobs telemetry requires jobs.read; dispatch controls require jobs.dispatch. Unknown queue availability never displays fabricated zero counts. Recent history is capped and excludes payload/error fields. An uncertain dispatch retains the same in-memory request ID for explicit retry; terminal failures require operator review and no automatic new key is generated.
 - AC-10: Notifications are loaded only with notifications.read and remain server-scoped to the current user unless the server grants the all-notifications bypass. Create, mark-read/unread and delete controls are independently permission-gated. Lists are paginated, requests are cancellable, responses are validated, mutations are single-flight and errors are generic.
-- AC-11: Audit Logs remain read-only and require audit-logs.read. List rows expose actor and record identifiers plus action/resource/time; before/after snapshots remain detail-only. IP address and user-agent are not exposed by the resource projection. No new endpoint or schema.
+- AC-11: Audit Logs remain read-only and require audit-logs.read. List and detail projections expose actor and record identifiers plus action/resource/time. Historical before/after snapshots remain withheld because they cannot be reliably sanitized retroactively; IP address and user-agent are not exposed. No new endpoint or schema.
 
 ## Non-goals
 No new API, schema, dependency, token persistence, auth policy, or product-wide redesign. No instant revocation guarantee; server is authoritative. Full shell/operational milestone remains open until later slices and browser evidence.
