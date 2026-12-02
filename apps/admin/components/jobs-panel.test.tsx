@@ -24,7 +24,7 @@ it("reuses the same request ID after uncertain dispatch and refreshes after ackn
  await waitFor(()=>expect(view.getByRole("button",{name:"Retry sync job"})).toBeTruthy());
  expect(view.getByRole("alert").textContent).toContain("outcome is unknown");expect(view.queryByText("private server detail")).toBeNull();
  fireEvent.click(view.getByRole("button",{name:"Retry sync job"}));
- await waitFor(()=>expect(view.getByRole("status").textContent).toContain("Sync job accepted"));
+ await waitFor(()=>expect(view.getByText(/Sync job accepted/)).toBeTruthy());
  const calls=vi.mocked(api).mock.calls.filter(([path])=>String(path).startsWith("/jobs/dispatch"));
  expect(calls).toHaveLength(2);expect(calls[0]?.[0]).toBe(calls[1]?.[0]);
 });

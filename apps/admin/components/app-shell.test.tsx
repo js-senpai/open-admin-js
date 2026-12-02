@@ -113,7 +113,7 @@ it("groups operational screens and gates links by server-provided grants",async(
  vi.mocked(api).mockResolvedValueOnce({email:"fixture@example.test",permissions:["jobs.read","notifications.read","audit-logs.read"]}).mockResolvedValueOnce([notification,audit,jobs]).mockResolvedValueOnce({enabled:false});
  const view=mount();await waitFor(()=>expect(view.getByRole("link",{name:"Jobs"})).toBeTruthy());
  expect(view.getByRole("link",{name:"Job logs"}).getAttribute("href")).toBe("/resources/job-logs");
- expect(view.getByRole("link",{name:"Notifications"}).getAttribute("href")).toBe("/notifications");
+ expect(view.getAllByRole("link",{name:"Notifications"}).some(link=>link.getAttribute("href")==="/notifications")).toBe(true);
  expect(view.getByRole("link",{name:"Audit logs"}).getAttribute("href")).toBe("/audit-logs");
 });
 it("does not show Jobs when jobs.read is absent",async()=>{

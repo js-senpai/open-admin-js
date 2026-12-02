@@ -271,3 +271,14 @@ it("exposes useful actor and record identifiers in read-only audit metadata",()=
  expect(audit?.fields.resourceId).toMatchObject({type:"text",searchable:true,filterable:true});
  expect(audit?.fields.ipAddress).toBeUndefined();expect(audit?.fields.userAgent).toBeUndefined();
 });
+
+it("enforces notification owner scope unless the all-notifications grant is explicit",async()=>{
+ const findMany=vi.fn().mockResolvedValue([]),count=vi.fn().mockResolvedValue(0);
+ const own=new AdminResourceService(prismaMock({notification:{findMany,count}}));
+ await own.list("notifications",{}, {id:"owner-1",permissions:["notifications.read"]});
+ expect(findMany.mock.calls[0]?.[0]).toMatchObject({where:{userId:"owner-1"}});
+ const allFindMany=vi.fn().mockResolvedValue([]),allCount=vi.fn().mockResolvedValue(0);
+ const all=new AdminResourceService(prismaMock({notification:{findMany:allFindMany,count:allCount}}));
+ await all.list("notifications",{}, {id:"admin-1",permissions:["notifications.read","notifications.read.all"]});
+ expect(allFindMany.mock.calls[0]?.[0].where).not.toHaveProperty("userId");
+});
