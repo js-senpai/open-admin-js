@@ -5,8 +5,8 @@
 The repository contains a V2 Open Core development candidate. Runtime libraries 0.2.0-rc.1 and CLI 0.3.0-rc.1 are not published as part of this candidate. Use the published CLI only for its documented version. The full standalone API requires all built-in Prisma modules. AI, OIDC and Stripe test commerce are opt-in; the assistant is read-only. Review release gates before production.
 
 ## Documentation
-- [Landing page](https://js-senpai.github.io/open-admin-js/): Product overview and quickstart.
-- [Developer documentation](https://js-senpai.github.io/open-admin-js/docs.html): Resource contract, CLI, HTTP API, admin UI, security and V2 migration.
+- [Landing page](https://openadminjs.pages.dev/): Product overview and quickstart.
+- [Developer documentation](https://openadminjs.pages.dev/docs): Resource contract, CLI, HTTP API, admin UI, security and V2 migration.
 - [README](https://raw.githubusercontent.com/js-senpai/open-admin-js/main/README.md): Requirements, quickstart, configuration and repository structure.
 - [Runtime packages and Prisma schema](https://raw.githubusercontent.com/js-senpai/open-admin-js/main/docs/runtime-and-schema.md): Independently versioned packages, archive conversion, schema composition and reviewed migration planning.
 - [V2 migration and release gates](https://raw.githubusercontent.com/js-senpai/open-admin-js/main/docs/v2-migration.md): Candidate status, security changes, limitations and acceptance criteria.

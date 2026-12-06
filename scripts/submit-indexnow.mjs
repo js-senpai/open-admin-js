@@ -1,9 +1,9 @@
-// IndexNow submission for the public OpenAdminJS GitHub Pages project.
+// IndexNow submission for the public OpenAdminJS Cloudflare Pages project.
 // Run after a successful Pages deployment; no private credentials required.
-const base = "https://js-senpai.github.io/open-admin-js/";
+const base = "https://openadminjs.pages.dev/";
 const key = "20f2c94a6ec3391ae4b24539dc8b35bd";
 const keyLocation = new URL(key + '.txt', base).href;
-const urlList = [base, new URL('docs.html', base).href];
+const urlList = [base, new URL('docs', base).href];
 const get = async (url) => {
   const res = await fetch(url, {redirect: 'error', signal: AbortSignal.timeout(20000), headers: {'Cache-Control': 'no-cache'}});
   if (!res.ok) throw new Error('HTTP ' + res.status + ' for ' + url);

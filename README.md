@@ -56,7 +56,7 @@ The Compose credentials are local-only, bound to loopback; never use them in pro
 
 ## Quick start (for package users)
 
-Full documentation: [https://js-senpai.github.io/open-admin-js/docs.html](https://js-senpai.github.io/open-admin-js/docs.html)
+Full documentation: [https://openadminjs.pages.dev/docs](https://openadminjs.pages.dev/docs)
 
 ### 1. Create a new project
 
