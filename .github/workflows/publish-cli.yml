@@ -7,15 +7,20 @@ on:
         required: true
         type: boolean
         default: false
+      documentation_patch:
+        description: Publish 0.2.1 from the existing 0.2.0 archive (documentation URLs only)
+        required: true
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   validate:
-    if: github.ref == 'refs/heads/main' && inputs.publish == true
+    if: github.ref == 'refs/heads/main' && inputs.publish == true && inputs.documentation_patch == false
     uses: ./.github/workflows/ci.yml
   publish:
     needs: validate
-    if: github.ref == 'refs/heads/main' && inputs.publish == true
+    if: github.ref == 'refs/heads/main' && inputs.publish == true && inputs.documentation_patch == false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -41,3 +46,33 @@ jobs:
           tag=latest
           if [[ "$version" == *-* ]]; then tag=next; fi
           npm publish ./*.tgz --tag "$tag" --access public --provenance --ignore-scripts --registry=https://registry.npmjs.org
+
+  documentation-patch:
+    if: github.ref == 'refs/heads/main' && inputs.publish == true && inputs.documentation_patch == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Prepare and verify documentation-only patch
+        run: |
+          set -euo pipefail
+          unset NODE_AUTH_TOKEN NPM_TOKEN
+          test "$(npm view openadminjs dist-tags.latest --registry=https://registry.npmjs.org)" = 0.2.0
+          npm view openadminjs versions --json --registry=https://registry.npmjs.org | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{if(JSON.parse(s).includes("0.2.1"))process.exit(1)})'
+          mkdir -p "$RUNNER_TEMP/docs-patch"
+          npm pack openadminjs@0.2.0 --ignore-scripts --pack-destination "$RUNNER_TEMP/docs-patch" --registry=https://registry.npmjs.org
+          python3 scripts/prepare-npm-docs-patch.py "$RUNNER_TEMP/docs-patch"
+      - name: Publish the verified documentation patch
+        run: |
+          set -euo pipefail
+          unset NODE_AUTH_TOKEN NPM_TOKEN
+          npm publish "$RUNNER_TEMP/docs-patch/openadminjs-0.2.1.tgz" --tag latest --access public --provenance --ignore-scripts --registry=https://registry.npmjs.org
