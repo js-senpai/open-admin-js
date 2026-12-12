@@ -173,7 +173,7 @@ jobs:
           done
           git diff --exit-code -- package.json pnpm-lock.yaml
           exit "$result"
-      - name: Resolve reviewed compatible dependency updates (candidate only)
+      - name: Resolve reviewed tooling and Storybook updates (candidate only)
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
@@ -185,32 +185,40 @@ jobs:
           const path = 'package.json';
           const data = load(path);
           const overrides = data.pnpm.overrides;
+          if (overrides['cross-spawn@>=7.0.0 <7.1.1'] !== '7.1.1' || overrides['multer@<2.5.0'] !== '2.5.0') throw Error('Compatible batch not applied');
+          delete overrides['fast-uri@<=3.1.1'];
           const reviewed = {
-            'ws@>=7.0.0 <7.5.14': '7.5.14',
-            'ws@>=8.0.0 <8.23.0': '8.23.0',
-            'qs@>=6.0.0 <6.16.1': '6.16.1',
-            'multer@<2.5.0': '2.5.0',
-            'js-yaml@>=4.0.0 <4.3.2': '4.3.2',
-            'body-parser@>=2.0.0 <2.4.0': '2.4.0',
-            'browserslist@>=4.0.0 <4.28.7': '4.28.7',
-            'source-map-js@>=1.0.0 <1.2.2': '1.2.2',
-            'cross-spawn@>=7.0.0 <7.1.1': '7.1.1',
-            'effect@>=3.0.0 <3.22.1': '3.22.1',
+            '@babel/core@>=7.0.0 <7.29.6': '7.29.6',
+            'moment@>=2.0.0 <2.31.0': '2.31.0',
+            'brace-expansion@>=1.0.0 <1.1.21': '1.1.21',
+            'brace-expansion@>=5.0.0 <5.0.12': '5.0.12',
+            'fast-uri@>=3.0.0 <3.1.9': '3.1.9',
+            'undici@>=7.0.0 <7.30.1': '7.30.1',
+            'image-size@>=2.0.0 <2.0.3': '2.0.3',
+            'pbkdf2@>=3.0.0 <3.1.7': '3.1.7',
+            'postcss-selector-parser@>=6.0.0 <6.1.5': '6.1.5',
+            'postcss-selector-parser@>=7.0.0 <7.1.6': '7.1.6',
+            'terser@>=5.0.0 <5.51.3': '5.51.3',
+            'vite': '^6.4.4',
           };
-          if (overrides['proxy-addr'] !== '2.0.8' || overrides['next@>=15.0.0 <15.5.29'] !== '15.5.29') throw Error('Critical batch not applied');
-          delete overrides['multer@<2.1.1'];
-          delete overrides['js-yaml@>=4.0.0 <4.1.1'];
           Object.assign(overrides, reviewed);
           save(path, data);
+          const adminPath = 'apps/admin/package.json';
+          const admin = load(adminPath);
+          for (const name of ['storybook', '@storybook/addon-docs', '@storybook/addon-onboarding', '@storybook/nextjs']) {
+            if (admin.devDependencies[name] !== '^10.3.6') throw Error('Unexpected Storybook range: ' + name);
+            admin.devDependencies[name] = '10.6.2';
+          }
+          save(adminPath, admin);
           NODE
           timeout 120s pnpm install --lockfile-only --ignore-scripts --registry=https://registry.npmjs.org
           timeout 30s pnpm install --lockfile-only --ignore-scripts --frozen-lockfile --registry=https://registry.npmjs.org
           git diff --check
-          git diff --no-color -- package.json packages/cli/template/package.json apps/admin/package.json apps/web/package.json pnpm-lock.yaml > baseline-artifacts/compatible-candidate.patch
-          test -s baseline-artifacts/compatible-candidate.patch
-          sha256sum baseline-artifacts/compatible-candidate.patch
-          if [ "$(wc -c < baseline-artifacts/compatible-candidate.patch)" -le 180000 ]; then
-            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/compatible-candidate.patch
+          git diff --no-color -- package.json packages/cli/template/package.json apps/admin/package.json apps/web/package.json pnpm-lock.yaml > baseline-artifacts/tooling-candidate.patch
+          test -s baseline-artifacts/tooling-candidate.patch
+          sha256sum baseline-artifacts/tooling-candidate.patch
+          if [ "$(wc -c < baseline-artifacts/tooling-candidate.patch)" -le 180000 ]; then
+            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/tooling-candidate.patch
           else
             echo "Candidate patch available in artifact only."
           fi
