@@ -28,8 +28,14 @@ test("all four workflows refresh on ready and cancel obsolete PR runs only", () 
   }
 });
 test("defer duplicate coverage and CodeQL, not Linux policy", () => {
-  assert.ok(job(read("engineering-baseline"), "registry").includes(full));
-  assert.ok(job(read("engineering-baseline"), "coverage").includes(full));
+  const baseline = read("engineering-baseline");
+  const onDemand = "    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft) }}";
+  for (const id of ["registry", "coverage"]) assert.ok(job(baseline, id).includes(onDemand), id);
+  assert.match(baseline, /push:\s+branches: \[feat\/m0-agent-engineering\]\s+paths:/);
+  assert.ok(job(baseline, "dependency-triage").includes("if: ${{ github.event_name == 'push' }}"));
+  assert.ok(job(baseline, "dependency-triage").includes("for scope in prod dev"));
+  assert.ok(job(baseline, "dependency-triage").includes('exit "$result"'));
+  assert.ok(!job(baseline, "dependency-triage").includes("id-token: write"));
   assert.ok(job(read("runtime-codeql-diagnostics"), "diagnose").includes(full));
   const quality = read("quality-gates");
   assert.ok(quality.includes("github.event.pull_request.draft && '[\"ubuntu-24.04\"]' || '[\"ubuntu-24.04\",\"windows-latest\"]'"));
