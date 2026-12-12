@@ -86,7 +86,11 @@
       "postcss-selector-parser@>=7.0.0 <7.1.6": "7.1.6",
       "terser@>=5.0.0 <5.51.3": "5.51.3",
       "next>sharp": "0.35.5",
-      "@prisma/config>deepmerge-ts": "8.0.0"
+      "@prisma/config>deepmerge-ts": "8.0.0",
+      "esbuild@>=0.27.3 <0.28.1": "0.28.1",
+      "@storybook/builder-webpack5>webpack-dev-middleware": "7.4.6",
+      "@nestjs/cli>glob": "14.0.6",
+      "glob@14.0.6>minimatch": "11.0.8"
     }
   }
 }

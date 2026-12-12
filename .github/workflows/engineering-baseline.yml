@@ -173,7 +173,7 @@ jobs:
           done
           git diff --exit-code -- package.json pnpm-lock.yaml
           exit "$result"
-      - name: Resolve development tool security candidate (candidate only)
+      - name: Resolve Storybook Vite framework candidate (candidate only)
         id: resolve
         if: ${{ !cancelled() }}
         run: |
@@ -185,29 +185,37 @@ jobs:
           const save = (path, data) => writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
           const path = 'package.json';
           const root = load(path);
-          if (root.pnpm.overrides['@prisma/config>deepmerge-ts'] !== '8.0.0') throw Error('Prisma migration not applied');
-          root.pnpm.overrides['esbuild@>=0.27.3 <0.28.1'] = '0.28.1';
-          root.pnpm.overrides['@storybook/builder-webpack5>webpack-dev-middleware'] = '7.4.6';
-          root.pnpm.overrides['@nestjs/cli>glob'] = '14.0.6';
-          root.pnpm.overrides['glob@14.0.6>minimatch'] = '11.0.8';
+          if (root.pnpm.overrides['@nestjs/cli>glob'] !== '14.0.6') throw Error('Development batch not applied');
+          // Exact parent selectors avoid retaining old esbuild via partially intersecting ranges.
+          root.pnpm.overrides['tsx>esbuild'] = '0.28.1';
+          root.pnpm.overrides['storybook>esbuild'] = '0.28.1';
+          delete root.pnpm.overrides['@storybook/builder-webpack5>webpack-dev-middleware'];
           save(path, root);
+          const adminPath = 'apps/admin/package.json';
+          const admin = load(adminPath);
+          if (admin.devDependencies['@storybook/nextjs'] !== '10.6.2') throw Error('Unexpected Storybook framework');
+          delete admin.devDependencies['@storybook/nextjs'];
+          admin.devDependencies['@storybook/nextjs-vite'] = '10.6.2';
+          admin.devDependencies.vite = '6.4.6';
+          save(adminPath, admin);
+          for (const file of ['apps/admin/.storybook/main.ts', 'apps/admin/.storybook/preview.ts', 'apps/admin/components/logo.stories.tsx']) {
+            const source = readFileSync(file, 'utf8');
+            if (!source.includes('"@storybook/nextjs"')) throw Error('Missing framework reference: ' + file);
+            writeFileSync(file, source.replaceAll('"@storybook/nextjs"', '"@storybook/nextjs-vite"'));
+          }
           NODE
-          for spec in esbuild@0.28.1 webpack-dev-middleware@7.4.6 glob@14.0.6 minimatch@11.0.8; do
+          for spec in @storybook/nextjs-vite@10.6.2 esbuild@0.28.1 esbuild@latest glob@14.0.6 minimatch@11.0.8; do
             echo "Registry metadata: $spec"
-            npm view "$spec" engines peerDependencies dependencies --json --registry=https://registry.npmjs.org
-          done
-          for spec in flat-cache@latest rimraf@latest css-select@latest renderkid@latest browserify-sign@latest create-ecdh@latest crypto-browserify@latest; do
-            echo "Remaining dependency parent: $spec"
-            npm view "$spec" version engines dependencies --json --registry=https://registry.npmjs.org
+            npm view "$spec" version engines peerDependencies dependencies --json --registry=https://registry.npmjs.org
           done
           timeout 120s pnpm install --lockfile-only --ignore-scripts --strict-peer-dependencies --registry=https://registry.npmjs.org
           timeout 30s pnpm install --lockfile-only --ignore-scripts --frozen-lockfile --registry=https://registry.npmjs.org
           git diff --check
-          git diff --no-color -- > baseline-artifacts/devtools-candidate.patch
-          test -s baseline-artifacts/devtools-candidate.patch
-          sha256sum baseline-artifacts/devtools-candidate.patch
-          if [ "$(wc -c < baseline-artifacts/devtools-candidate.patch)" -le 500000 ]; then
-            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/devtools-candidate.patch
+          git diff --no-color -- > baseline-artifacts/storybook-vite-candidate.patch
+          test -s baseline-artifacts/storybook-vite-candidate.patch
+          sha256sum baseline-artifacts/storybook-vite-candidate.patch
+          if [ "$(wc -c < baseline-artifacts/storybook-vite-candidate.patch)" -le 500000 ]; then
+            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/storybook-vite-candidate.patch
           else
             echo "Candidate patch available in artifact only."
           fi
@@ -216,8 +224,11 @@ jobs:
             timeout 90s pnpm audit --"$scope" --json --registry=https://registry.npmjs.org > "baseline-artifacts/candidate-$scope-audit.json" || status=$?
             printf '%s\n' "$status" > "baseline-artifacts/candidate-$scope-audit.exit"
             node scripts/ai/audit-summary.mjs "baseline-artifacts/candidate-$scope-audit.json" "$status" || true
+            jq -c '.advisories[]? | {id, github_advisory_id, module_name, severity, vulnerable_versions, patched_versions, findings: [.findings[]? | {version, paths}]}' "baseline-artifacts/candidate-$scope-audit.json" > "baseline-artifacts/candidate-$scope-advisories.jsonl"
+            head -c 250000 "baseline-artifacts/candidate-$scope-advisories.jsonl"
+            printf '\n'
           done
-      - name: Validate development tooling (installed builds and smoke)
+      - name: Validate Storybook Vite migration (installed builds and smoke)
         if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
         env:
           DATABASE_URL: postgresql://fixture:fixture@localhost:5432/fixture
@@ -226,7 +237,11 @@ jobs:
           timeout 180s pnpm install --frozen-lockfile --registry=https://registry.npmjs.org
           pnpm --filter @openadminjs/resource build
           pnpm --filter @openadminjs/api build
+          pnpm --filter @openadminjs/admin typecheck
           pnpm --filter @openadminjs/admin build-storybook
+          test -f apps/admin/storybook-static/index.html
+          test -f apps/admin/storybook-static/index.json
+          node --input-type=module -e 'import fs from "node:fs"; import assert from "node:assert/strict"; const i=JSON.parse(fs.readFileSync("apps/admin/storybook-static/index.json","utf8")); assert.ok(Object.keys(i.entries).some(k=>k.includes("logo--default"))); assert.ok(Object.keys(i.entries).some(k=>k.includes("logo--compact")));'
           pnpm exec tsx -e 'if (1 + 1 !== 2) throw Error("tsx smoke failed")'
           pnpm --filter @openadminjs/core test
           pnpm --filter openadminjs test
