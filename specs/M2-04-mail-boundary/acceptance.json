@@ -1,0 +1,37 @@
+{
+  "id": "M2-04",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "packages/mail/src/runtime.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "packages/mail/src/runtime.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "packages/mail/src/runtime.test.ts"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        ".github/workflows/ci.yml",
+        "scripts/ai/recovery.test.mjs"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "docs/runtime-security-backlog.md",
+        "docs/compatibility.md"
+      ]
+    }
+  ]
+}

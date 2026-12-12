@@ -1,0 +1,5 @@
+# M2-14 — PostgreSQL backup and recovery integrity
+
+AC-01: Seal an explicitly prepared private backup directory containing a PostgreSQL custom-format dump, a TSV inventory of FileAsset path/size and flat opaque local storage objects. Reject missing/extra objects, duplicate or invalid keys, size mismatch, unexpected entries, symbolic links, hard links and nonregular files. Bound inventory/file counts and stream SHA-256; no database access or extraction.
+AC-02: Verify the entire bundle against a deterministic versioned manifest, rejecting changed, missing, extra or malformed data; never overwrite a manifest. Report only generic errors and object counts, not paths or contents. Treat manifest as integrity evidence, not authentication; trust the private quiescent directory and its parents.
+AC-03: Document a quiesced PostgreSQL + local storage capture, encrypted off-host retention and isolated restore rehearsal with post-restore inventory comparison, migration and authorization checks. No automatic restore to production, destructive database commands, or release. Reuse existing CI jobs; actual provider recovery must be separately verified.

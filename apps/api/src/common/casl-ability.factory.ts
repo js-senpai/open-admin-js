@@ -1,7 +1,7 @@
 import { AbilityBuilder, createMongoAbility, type MongoAbility } from "@casl/ability";
 import { Injectable } from "@nestjs/common";
 
-type AppAction = "manage" | "create" | "read" | "update" | "delete" | "dispatch";
+type AppAction = string;
 type AppAbility = MongoAbility<[AppAction, string]>;
 
 type RequestUser = {
@@ -23,19 +23,13 @@ export class CaslAbilityFactory {
       if (dot <= 0) continue;
       const subject = permission.slice(0, dot);
       const action = permission.slice(dot + 1);
-      if (!subject || !action) continue;
-
-      can(this.toAction(action), subject);
+      // CASL treats these two names as wildcards. Never derive either
+      // from a non-star slug, even when it is explicitly named "manage".
+      if (!subject || !action || subject === "all" || action === "manage") continue;
+      can(action, subject);
     }
 
     return build();
   }
 
-  private toAction(action: string): AppAction {
-    if (action === "create" || action === "read" || action === "update" || action === "delete") {
-      return action;
-    }
-    if (action === "dispatch") return "dispatch";
-    return "manage";
-  }
 }

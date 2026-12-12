@@ -1,0 +1,136 @@
+{
+  "id": "M2-13",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "scripts/ai/workflow-pins.test.mjs",
+        "scripts/ai/check-workflow-pins.mjs"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "scripts/ai/workflow-pins.test.mjs",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        ".github/workflows/engineering-baseline.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "scripts/ai/audit-summary.test.mjs",
+        ".github/workflows/engineering-baseline.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-06",
+      "tests": [
+        "scripts/test-runtime.mjs",
+        ".github/workflows/ci.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-07",
+      "tests": [
+        "scripts/ai/runtime-artifacts.test.mjs",
+        "scripts/test-runtime.mjs",
+        "scripts/publish-runtime.mjs",
+        "scripts/stage-runtime-bootstrap.mjs",
+        ".github/workflows/ci.yml"
+      ]
+    },
+    {
+      "id": "AC-08",
+      "tests": [
+        "scripts/ai/runtime-members.test.mjs",
+        "scripts/ai/runtime-artifacts.test.mjs",
+        "scripts/ai/runtime-artifacts.mjs",
+        ".github/workflows/ci.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-09",
+      "tests": [
+        "scripts/ai/secret-history.test.mjs",
+        "scripts/ai/secret-history.mjs",
+        ".github/workflows/quality-gates.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-10",
+      "tests": [
+        "scripts/ai/artifact-sbom.test.mjs",
+        "scripts/ai/cli-artifact-sbom.mjs",
+        "scripts/test-runtime.mjs",
+        ".github/workflows/ci.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-11",
+      "tests": [
+        "scripts/ai/archive-secrets.test.mjs",
+        "scripts/ai/runtime-members.test.mjs",
+        ".github/workflows/ci.yml",
+        ".github/workflows/publish-cli.yml",
+        "specs/M2-13-supply-chain/acceptance.md",
+        "scripts/ai/cli-checksum.test.mjs"
+      ]
+    },
+    {
+      "id": "AC-12",
+      "tests": [
+        "scripts/ai/container-pins.test.mjs",
+        "scripts/ai/check-container-pins.mjs",
+        ".github/workflows/quality-gates.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-13",
+      "tests": [
+        "scripts/ai/release-audit.test.mjs",
+        ".github/workflows/ci.yml",
+        ".github/workflows/publish-cli.yml",
+        ".github/workflows/publish-runtime.yml",
+        ".github/workflows/bootstrap-runtime.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-14",
+      "tests": [
+        "scripts/ai/consumer-audit.test.mjs",
+        "scripts/test-runtime.mjs",
+        "scripts/ai/cli-artifact-sbom.mjs",
+        ".github/workflows/ci.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    },
+    {
+      "id": "AC-15",
+      "tests": [
+        "scripts/ai/scaffold-audit.test.mjs",
+        ".github/workflows/ci.yml",
+        "specs/M2-13-supply-chain/acceptance.md"
+      ]
+    }
+  ]
+}

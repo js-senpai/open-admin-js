@@ -1,0 +1,19 @@
+# Tasks
+- [x] Inspect maintenance dispatch, worker, log schema and payment boundary
+- [x] Define acceptance and proposed ADR
+- [x] Implement maintenance durable intent and recovery
+- [x] Author regression and integration fixtures
+- [x] Add test-only payment linkage and webhook reconciliation guards
+- [x] Inspect mail, storage and resource-hook effect boundaries
+- [x] Run exact-head CI for the implemented outbox slices (6351802; see acceptance)
+- [ ] Complete live provider reconciliation, cross-provider concurrency and owner migration/activation acceptance
+- [x] Implement durable file deletion and safe upload failure handling (AC-06/07)
+- [x] Verify storage regressions and disposable PostgreSQL/temporary filesystem recovery in exact-head CI
+- [x] Implement durable mail submission claims and password-reset cooldown (AC-08/09)
+- [x] Verify mail regressions and disposable PostgreSQL concurrent reset requests in exact-head CI
+- [x] Implement optional Payments SDK idempotency and mock replay (AC-10/11)
+- [x] Verify package tests, installed runtime consumer and exact-head CI (6351802)
+- [x] Implement private transactional business producer and dispatcher (AC-12–15)
+- [x] Implement trusted terminal reconciliation and in-place compaction (AC-16/17)
+- [x] Verify producer, dispatcher, retention and disposable PostgreSQL integration in CI
+- [ ] Independently review activation, provider-specific case authorization, retention capacity and remaining release gates

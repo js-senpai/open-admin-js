@@ -34,6 +34,12 @@ export class AuthController {
     return this.auth.refresh(dto.refreshToken, realm);
   }
 
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @Post("logout/refresh")
+  logoutRefresh(@Body() dto: RefreshDto, @Req() req: Request & { ip?: string; headers: Record<string, string> }) {
+    return this.auth.logoutByRefresh(dto.refreshToken, dto.realm ?? DEFAULT_AUTH_REALM, { ipAddress: req.ip, userAgent: req.headers["user-agent"] });
+  }
+
   @UseGuards(AuthGuard)
   @Post("logout")
   logout(@CurrentUser() user: RequestUser, @Req() req: Request & { ip?: string; headers: Record<string, string> }) {

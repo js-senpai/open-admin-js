@@ -43,3 +43,16 @@ describe("AdminResourcesResolver", () => {
     );
   });
 });
+
+describe("GraphQL filter boundaries",()=>{
+  it("keeps explicit in arrays and rejects malformed key shapes and empty operators",()=>{
+    const list=vi.fn().mockResolvedValue({});
+    const resolver=new AdminResourcesResolver({list} as never);
+    const ctx={req:{user:{id:"u1",permissions:["*"]}}} as never;
+    resolver.adminResourceList({name:"posts",filter:{status:["draft","published"]}},ctx);
+    expect(list).toHaveBeenCalledWith("posts",expect.objectContaining({"filter[status][in]":["draft","published"]}),expect.anything());
+    list.mockClear();
+    for(const filter of [[], "bad", {"status][eq":"draft"}, {status:{}}, {status:{"eq][x":"draft"}}, Object.fromEntries(Array.from({length:33},(_,i)=>["field"+i,"x"]))])expect(()=>resolver.adminResourceList({name:"posts",filter},ctx)).toThrow();
+    expect(list).not.toHaveBeenCalled();
+  });
+});

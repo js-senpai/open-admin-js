@@ -11,6 +11,8 @@ import { pluginRuntime } from "./plugin-runtime";
 const log = new Logger("OpenAdminPlugins");
 
 const require = createRequire(import.meta.url);
+const activePlugins = new Set<string>();
+const startingPlugins = new Set<string>();
 
 function readManifest(): unknown | undefined {
   for (const candidate of getManifestCandidateStrings()) {
@@ -51,14 +53,14 @@ function resolveNpmPlugin(entry: PluginManifestEntry): OpenAdminPlugin {
 
 function resolveBundledPlugin(entry: PluginManifestEntry): OpenAdminPlugin {
   const key = entry.bundled!;
-  const plugin = bundledOpenAdminPlugins[key];
+  const plugin = Object.hasOwn(bundledOpenAdminPlugins, key) ? bundledOpenAdminPlugins[key] : undefined;
   if (!plugin) {
     throw new Error(`Unknown bundled plugin "${key}" for ${entry.id}. Known: ${Object.keys(bundledOpenAdminPlugins).join(", ")}`);
   }
   return plugin;
 }
 
-function createContext(entry: PluginManifestEntry): PluginRegistrationContext {
+function createContext(entry: PluginManifestEntry, stage: (publish: () => void) => void): PluginRegistrationContext {
   const config = (entry.config ?? {}) as Record<string, unknown>;
   const capabilities = new Set(entry.capabilities ?? []);
   const ensureCap = (name: string) => {
@@ -72,14 +74,23 @@ function createContext(entry: PluginManifestEntry): PluginRegistrationContext {
       throw new Error('Use registerResourceHooks(resourceName, hooks) for resource lifecycle hooks.');
     }
     if (surface.api) {
-      if (surface.api.routes?.length) ensureCap("api.routes");
-      else ensureCap("api.hooks");
+      const hasRoutes = Boolean(surface.api.routes?.length);
+      if (hasRoutes) ensureCap("api.routes");
+      if (!hasRoutes || surface.api.beforeRequest || surface.api.afterRequest) ensureCap("api.hooks");
     }
     if (surface.media) ensureCap("media.pipeline");
     if (surface.seo) ensureCap("seo.extend");
     if (surface.jobs?.length) ensureCap("jobs.run");
     if (surface.adminUi?.length) ensureCap("admin.ui.extend");
-    pluginRuntime.register(entry.id, surface);
+    // Snapshot registration containers so subsequent caller edits do not add unchecked surfaces.
+    const snapshot: PluginSurfaceRegistry = {
+      api: surface.api && { ...surface.api, routes: surface.api.routes?.map(route => ({ ...route })) },
+      media: surface.media && { ...surface.media },
+      seo: surface.seo && { ...surface.seo },
+      jobs: surface.jobs?.map(job => ({ ...job })),
+      adminUi: surface.adminUi?.map(extension => ({ ...extension }))
+    };
+    stage(() => pluginRuntime.register(entry.id, snapshot));
   };
   return {
     pluginId: entry.id,
@@ -88,7 +99,9 @@ function createContext(entry: PluginManifestEntry): PluginRegistrationContext {
     capabilities: [...capabilities],
     registerResourceHooks: (resourceName, hooks, options) => {
       ensureCap("resource.hooks");
-      registerResourceHooks(resourceName, hooks, { ...options, source: entry.id });
+      const snapshot = { ...hooks };
+      const registration = { replace: options?.replace, source: entry.id, restoreOnRemove: true };
+      stage(() => registerResourceHooks(resourceName, snapshot, registration));
     },
     registerSurface
   };
@@ -98,17 +111,49 @@ function createContext(entry: PluginManifestEntry): PluginRegistrationContext {
 export async function applyManifestPluginEntry(entry: PluginManifestEntry): Promise<void> {
   if (entry.enabled === false) return;
   if (entry.trustMode === "sandboxed") throw new Error("Sandboxed plugins are unsupported: Node modules are not isolated");
-  const plugin: OpenAdminPlugin = entry.bundled ? resolveBundledPlugin(entry) : resolveNpmPlugin(entry);
-  const ctx = createContext(entry);
-  await plugin.register(ctx as PluginRegistrationContext);
-  if (plugin.onStart) await plugin.onStart(ctx as PluginRegistrationContext);
-  log.log(`Loaded plugin ${entry.id} (${entry.bundled ? `bundled:${entry.bundled}` : `package:${entry.package}`})`);
+  if (entry.id === "core") throw new Error("Reserved plugin source: core");
+  if (activePlugins.has(entry.id) || startingPlugins.has(entry.id)) {
+    throw new Error(`Plugin "${entry.id}" is already active or starting`);
+  }
+  startingPlugins.add(entry.id);
+  const registrations: (() => void)[] = [];
+  let accepting = true;
+  let publishing = false;
+  try {
+    const plugin = entry.bundled ? resolveBundledPlugin(entry) : resolveNpmPlugin(entry);
+    const ctx = createContext(entry, publish => {
+      if (!accepting) throw new Error("Plugin registration is closed");
+      registrations.push(publish);
+    });
+    await plugin.register(ctx);
+    if (plugin.onStart) await plugin.onStart(ctx);
+    accepting = false;
+    // No awaits during publication: readers see either the old state or the full registration.
+    publishing = true;
+    for (const publish of registrations) publish();
+    activePlugins.add(entry.id);
+    log.log(`Loaded plugin ${entry.id} (${entry.bundled ? `bundled:${entry.bundled}` : `package:${entry.package}`})`);
+  } catch (error) {
+    if (publishing) {
+      unregisterResourceHooksBySource(entry.id);
+      pluginRuntime.removeBySource(entry.id);
+      activePlugins.delete(entry.id);
+    }
+    throw error;
+  } finally {
+    accepting = false;
+    registrations.length = 0;
+    startingPlugins.delete(entry.id);
+  }
 }
 
 /** Drop all hook registrations attributed to this plugin id (before re-apply or disable). */
 export function removeManifestPluginHooks(pluginId: string): void {
+  if (pluginId === "core") throw new Error("Reserved plugin source: core");
+  if (startingPlugins.has(pluginId)) throw new Error("Cannot remove a starting plugin");
   unregisterResourceHooksBySource(pluginId);
   pluginRuntime.removeBySource(pluginId);
+  activePlugins.delete(pluginId);
   log.log(`Removed runtime hooks for plugin ${pluginId}`);
 }
 

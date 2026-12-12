@@ -1,0 +1,37 @@
+{
+  "id": "M2-01",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "packages/nest/src/runtime.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "packages/mail/src/runtime.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "packages/payments/src/runtime.test.ts"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "packages/admin-client/src/runtime.test.ts"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        ".github/workflows/ci.yml",
+        "scripts/ai/coverage-baseline.mjs",
+        "docs/runtime-security-backlog.md"
+      ]
+    }
+  ]
+}

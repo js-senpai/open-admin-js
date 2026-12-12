@@ -4,6 +4,7 @@ export const API_URL = "/api/backend";
 export class ApiError extends Error {
   status: number;
   retryAfterSec?: number;
+  fieldErrors?: Record<string, string[]>;
 
   constructor(message: string, status: number, retryAfterSec?: number) {
     super(message);
@@ -75,7 +76,16 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
       emitApiError(err);
       throw err;
     }
-    const err = new ApiError((error as { message?: string }).message ?? "Request failed", response.status);
+    const err = new ApiError(typeof error?.message === "string" ? error.message : "Request failed", response.status);
+    if (response.status === 422 && error?.code === "VALIDATION_ERROR") {
+      const fields: unknown = error.issues?.fieldErrors;
+      if (fields && typeof fields === "object" && !Array.isArray(fields)) {
+        err.fieldErrors = Object.fromEntries(Object.entries(fields).slice(0, 100).flatMap(([key, messages]) =>
+          /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(key) && Array.isArray(messages)
+            ? [[key, messages.filter((message): message is string => typeof message === "string").slice(0, 5).map(message => message.slice(0, 256))]]
+            : []));
+      }
+    }
     emitApiError(err);
     throw err;
   }
@@ -101,7 +111,7 @@ async function requestWithAuthRetry(url: string, options: RequestInit): Promise<
   const makeRequest = () => fetch(url, { ...options, headers, credentials: "same-origin", ...(body !== undefined ? { body } : {}) });
   const generation = authGeneration;
   const res = await makeRequest();
-  if (res.status === 401 && typeof window !== "undefined") {
+  if (res.status === 401 && typeof window !== "undefined" && url !== "/api/auth/logout") {
     const outcome = authGeneration !== generation ? "ready" : await tryRefreshToken();
     if (outcome === "unavailable") {
       return new Response(JSON.stringify({ message: "Session refresh temporarily unavailable. Please retry." }), { status: 503, headers: { "content-type": "application/json" } });

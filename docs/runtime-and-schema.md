@@ -28,13 +28,14 @@ pnpm build
 
 Archive mode requires pnpm and copies checksum-verified tarballs into .openadminjs-runtime, with pnpm overrides to keep all internal package resolutions local. The conversion moves prior local runtime packages and saves prior manifests under .openadminjs-runtime-backup. Modified local packages are reported as conflicts; only pass --accept-local-runtime after reviewing customizations and porting them to supported extension points. Do not treat backups as a merge mechanism. Review and commit the new lockfile. To revert, restore the pre-conversion Git tree and lockfile (and the preserved source if it was untracked), remove local archive overrides, and reinstall dependencies. The converter does not touch the database.
 
-After actual publication to the npm registry, use `openadminjs runtime --apply` without archives or create a new project with `openadminjs create my-app --runtime registry`. Until publication, the default remains source mode for backward compatibility. Independent package updates use the ordinary package manager with exact versions, review of changelogs, and integration tests; do not use the old source patch updater for removed package directories.
+Only after all required runtime versions are publicly available and their dependency closure passes an isolated registry install (see [release status](release-status.md)), use `openadminjs runtime --apply` without archives or create a new project with `openadminjs create my-app --runtime registry`. Until complete registry acceptance, the default remains source mode for backward compatibility. Independent package updates use the ordinary package manager with exact versions, review of changelogs, and integration tests; do not use the old source patch updater for removed package directories.
 
 ## Prisma schema modules
 
 Canonical fragments live in packages/prisma/schema:
 - core: users, roles, permissions, sessions and account verification
 - audit, settings, media, content, tokens, notifications, jobs, commerce, ai
+- jobs includes the additive private [business outbox producer](business-outbox.md); no automatic relay is active.
 
 The composer resolves module dependencies, removes known optional inverse relations, checks duplicate declarations and adapts scalar lists for MySQL/SQLite while preserving native Json. The generated single schema remains at prisma/schema.prisma to preserve migration paths and compatibility with existing CLI commands. Existing PostgreSQL migration files and IDs are unchanged. The full standalone server references all built-in models and therefore uses the full schema; reduced profiles are for custom/embedded runtimes, not an automatic module-uninstallation mechanism.
 

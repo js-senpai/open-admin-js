@@ -4,7 +4,17 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  workflow_dispatch:
   workflow_call:
+    inputs:
+      release_security_gate:
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -12,6 +22,7 @@ permissions:
 jobs:
   # Unit + CLI e2e tests across every supported Node.js version (Linux).
   cli:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     name: CLI tests (Node ${{ matrix.node }})
     runs-on: ubuntu-24.04
     strategy:
@@ -19,11 +30,13 @@ jobs:
       matrix:
         node: [20, 22, 24]
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 9.15.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
@@ -41,7 +54,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
         env:
           POSTGRES_USER: openadminjs
           POSTGRES_PASSWORD: openadminjs
@@ -54,7 +67,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       redis:
-        image: redis:7
+        image: redis:7@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
         ports:
           - 6379:6379
         options: >-
@@ -66,11 +79,13 @@ jobs:
       DATABASE_URL: postgresql://openadminjs:openadminjs@localhost:5432/openadminjs?schema=public
       REDIS_URL: redis://localhost:6379
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 9.15.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
@@ -78,17 +93,47 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Additional runtime contract tests
+        run: |
+          pnpm --dir packages/nest exec vitest run --config ../../scripts/ai/runtime-contracts.config.mjs
+          pnpm --dir packages/payments exec vitest run --config ../../scripts/ai/runtime-contracts.config.mjs
+          pnpm --dir packages/admin-client exec vitest run --config ../../scripts/ai/runtime-contracts.config.mjs
       - name: Prisma integration (validate + migrate deploy)
         run: |
           pnpm exec prisma validate --schema prisma/schema.prisma
           pnpm exec prisma migrate deploy --schema prisma/schema.prisma
+      - name: Backup bundle regressions and disposable PostgreSQL recovery
+        env:
+          OPENADMIN_BACKUP_REHEARSAL: "1"
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          node --test scripts/ai/backup-bundle.test.mjs
+          bash scripts/ai/backup-rehearsal.sh
+      - name: Verify transactional resource hooks against migrated PostgreSQL
+        env:
+          OPENADMIN_HOOK_DB_TEST: "1"
+        run: pnpm --filter @openadminjs/api exec vitest run src/admin/resource-transactions.integration.test.ts
+      - name: Verify concurrent session lifecycle against disposable PostgreSQL
+        env:
+          OPENADMIN_SESSION_DB_TEST: "1"
+        run: pnpm --filter @openadminjs/api exec vitest run src/auth/session-security.integration.test.ts
+      - name: Verify queue deduplication against disposable Redis and PostgreSQL
+        env:
+          OPENADMIN_QUEUE_DB_TEST: "1"
+        run: pnpm --filter @openadminjs/api exec vitest run src/queue/queue-reliability.integration.test.ts
       - run: pnpm build
       - run: pnpm security:check
+      - name: Release advisory gate regression tests
+        run: node --test scripts/ai/audit-summary.test.mjs scripts/ai/release-audit.test.mjs scripts/ai/scaffold-audit.test.mjs
+      - name: Require clean release dependency audits
+        if: ${{ github.event_name == 'workflow_dispatch' || inputs.release_security_gate }}
+        run: node scripts/ai/release-audit.mjs
       - run: pnpm e2e
 
   # Database matrix: verify a generated project's schema + migrations for every
   # advertised database (PostgreSQL + MySQL) against a real container.
   database-matrix:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     needs: pack
     timeout-minutes: 30
     name: DB integration (${{ matrix.db }})
@@ -98,11 +143,11 @@ jobs:
       matrix:
         include:
           - db: postgresql
-            image: postgres:16
+            image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
             port: 5432
             url: postgresql://openadminjs:openadminjs@localhost:5432/openadminjs?schema=public
           - db: mysql
-            image: mysql:8
+            image: mysql:8@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
             port: 3306
             url: mysql://openadminjs:openadminjs@localhost:3306/openadminjs
           - db: sqlite
@@ -110,11 +155,13 @@ jobs:
             port: 0
             url: file:./dev.db
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 9.15.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
@@ -130,7 +177,7 @@ jobs:
               -e MYSQL_ROOT_PASSWORD=root -e MYSQL_USER=openadminjs -e MYSQL_PASSWORD=openadminjs -e MYSQL_DATABASE=openadminjs \
               ${{ matrix.image }}
           fi
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: openadminjs-candidate
           path: ${{ runner.temp }}/candidate
@@ -164,8 +211,13 @@ jobs:
         working-directory: ${{ runner.temp }}/it-app
         env:
           DATABASE_URL: ${{ matrix.url }}
+          OPENADMIN_RELEASE_SECURITY_GATE: ${{ github.event_name == 'workflow_dispatch' || inputs.release_security_gate }}
         run: |
+          set -euo pipefail
           pnpm install
+          if [[ "$OPENADMIN_RELEASE_SECURITY_GATE" == true ]]; then
+            node "$GITHUB_WORKSPACE/scripts/ai/scaffold-audit.mjs" "$PWD"
+          fi
           pnpm exec prisma validate --schema prisma/schema.prisma
           # migrate dev is interactive (fails non-interactively) and needs a shadow DB
           # (MySQL users often can't create one → P3014). Use the non-interactive path:
@@ -185,7 +237,7 @@ jobs:
           cd "$RUNNER_TEMP/it-app"
           pnpm build
           node "$RUNNER_TEMP/test-runner/installed-smoke.mjs" "$PWD"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: smoke-${{ matrix.db }}
@@ -193,19 +245,23 @@ jobs:
           if-no-files-found: ignore
 
   pack:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     name: Build and inspect release candidate
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 9.15.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter openadminjs build
+      - run: node --test scripts/ai/archive-secrets.test.mjs scripts/ai/cli-checksum.test.mjs
       - name: Pack and validate contents
         working-directory: packages/cli
         run: |
@@ -213,6 +269,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/candidate"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/candidate"
           cd "$RUNNER_TEMP/candidate"
+          sha256sum ./*.tgz > SHA256SUMS
+          node "$GITHUB_WORKSPACE/scripts/ai/archive-secrets.mjs" "$PWD"
           tar -tzf ./*.tgz > contents.txt
           if grep -E '(^|/)\.env($|\.)' contents.txt | grep -vE '/\.env(\.production)?\.example$'; then
             echo "::error::Real env file in candidate"; exit 1
@@ -221,36 +279,52 @@ jobs:
             echo "::error::Unexpected file in candidate"; exit 1
           fi
           grep -q '^package/dist/index.js$' contents.txt
-          sha256sum ./*.tgz > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - name: Generate CLI candidate SBOM
+        env:
+          OPENADMIN_RELEASE_SECURITY_GATE: ${{ github.event_name == 'workflow_dispatch' || inputs.release_security_gate }}
+        run: |
+          set -euo pipefail
+          node --test scripts/ai/artifact-sbom.test.mjs scripts/ai/consumer-audit.test.mjs
+          cd "$RUNNER_TEMP/candidate"
+          sha256sum -c SHA256SUMS
+          version=$(tar -xOzf ./*.tgz package/package.json | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>console.log(JSON.parse(s).version))')
+          node "$GITHUB_WORKSPACE/scripts/ai/cli-artifact-sbom.mjs" ./*.tgz "$version" openadminjs.cdx.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: openadminjs-candidate
           path: ${{ runner.temp }}/candidate
           if-no-files-found: error
 
   runtime-packages:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     name: Independent npm runtime packages
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 9.15.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node --test scripts/ai/runtime-artifacts.test.mjs scripts/ai/runtime-members.test.mjs scripts/ai/artifact-sbom.test.mjs
       - run: node scripts/pack-runtime.mjs
       - run: node scripts/test-runtime.mjs
+        env:
+          OPENADMIN_RELEASE_SECURITY_GATE: ${{ github.event_name == 'workflow_dispatch' || inputs.release_security_gate }}
       - run: node scripts/test-schema-profiles.mjs
       - run: node scripts/schema.mjs check
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: openadminjs-runtime-packages
           path: runtime-artifacts/
 
   legacy-migrations:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     name: Legacy schema/data migration (${{ matrix.db }})
     runs-on: ubuntu-24.04
     strategy:
@@ -258,11 +332,13 @@ jobs:
       matrix:
         db: [postgresql, mysql, sqlite]
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 9.15.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
@@ -274,10 +350,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$DB" = "postgresql" ]; then
-            docker run -d --name legacy -p 5432:5432 -e POSTGRES_USER=legacy -e POSTGRES_PASSWORD=legacy -e POSTGRES_DB=legacy postgres:16
+            docker run -d --name legacy -p 5432:5432 -e POSTGRES_USER=legacy -e POSTGRES_PASSWORD=legacy -e POSTGRES_DB=legacy postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
             for i in $(seq 1 60); do docker exec legacy pg_isready -h 127.0.0.1 -U legacy && exit 0; sleep 2; done
           else
-            docker run -d --name legacy -p 3306:3306 -e MYSQL_ROOT_PASSWORD=local -e MYSQL_USER=legacy -e MYSQL_PASSWORD=legacy -e MYSQL_DATABASE=legacy mysql:8
+            docker run -d --name legacy -p 3306:3306 -e MYSQL_ROOT_PASSWORD=local -e MYSQL_USER=legacy -e MYSQL_PASSWORD=legacy -e MYSQL_DATABASE=legacy mysql:8@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
             for i in $(seq 1 60); do docker exec legacy mysql --protocol=TCP -h 127.0.0.1 -ulegacy -plegacy -Dlegacy -e 'SELECT 1' && exit 0; sleep 2; done
           fi
           exit 1
@@ -291,29 +367,33 @@ jobs:
           node scripts/test-legacy-migration.mjs "$DB"
 
   runtime-scaffold:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     name: Installed scaffold with external runtime archives
     needs: [pack, runtime-packages]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 9.15.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: openadminjs-candidate
           path: ${{ runner.temp }}/candidate
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: openadminjs-runtime-packages
           path: ${{ runner.temp }}/runtime
       - name: Install CLI and scaffold using published-format runtime packages
         env:
           QA_ADMIN_PASSWORD: quality-test-passphrase-2026
+          OPENADMIN_RELEASE_SECURITY_GATE: ${{ github.event_name == 'workflow_dispatch' || inputs.release_security_gate }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/candidate"
@@ -330,13 +410,16 @@ jobs:
           "$RUNNER_TEMP/test-runner/node_modules/.bin/openadminjs" runtime --archives "$RUNNER_TEMP/runtime" --apply
           test ! -d packages/core
           pnpm install
+          if [[ "$OPENADMIN_RELEASE_SECURITY_GATE" == true ]]; then
+            node "$GITHUB_WORKSPACE/scripts/ai/scaffold-audit.mjs" "$PWD"
+          fi
           export DATABASE_URL=file:./dev.db
           pnpm db:init
           pnpm db:seed
           pnpm schema:check
           pnpm build
           node "$RUNNER_TEMP/test-runner/installed-smoke.mjs" "$PWD"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: smoke-external-runtime

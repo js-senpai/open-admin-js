@@ -1,0 +1,102 @@
+{
+  "id": "M3-01",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/admin/lib/resource-form-payload.test.mjs",
+        "apps/admin/components/resource-form.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/admin/components/resource-form.test.tsx",
+        "apps/admin/lib/api.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/admin/components/resource-form.test.tsx",
+        "apps/admin/app/resources/[resource]/[id]/edit/page.tsx",
+        "apps/admin/app/resources/[resource]/create/page.tsx",
+        "apps/admin/components/resource-edit-route.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "apps/admin/components/resource-form.test.tsx",
+        "apps/admin/components/resource-form.tsx"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "apps/admin/components/resource-table.test.tsx",
+        "apps/admin/components/resource-table.tsx"
+      ]
+    },
+    {
+      "id": "AC-06",
+      "tests": [
+        "apps/admin/components/resource-list-route.test.tsx",
+        "apps/admin/app/resources/[resource]/page.tsx"
+      ]
+    },
+    {
+      "id": "AC-07",
+      "tests": [
+        "apps/admin/lib/resource-list-query.test.mjs",
+        "apps/admin/components/resource-filters.test.tsx",
+        "apps/admin/components/resource-list-route.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-08",
+      "tests": [
+        "apps/admin/lib/resource-list-query.test.mjs",
+        "apps/admin/components/resource-list-route.test.tsx",
+        "apps/admin/components/resource-table.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-09",
+      "tests": [
+        "apps/admin/lib/resource-table-actions.test.mjs",
+        "apps/admin/components/resource-table.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-10",
+      "tests": [
+        "apps/admin/lib/resource-table-actions.test.mjs",
+        "apps/admin/components/resource-table.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-11",
+      "tests": [
+        "apps/admin/lib/resource-access.test.mjs",
+        "apps/admin/components/resource-access.test.tsx",
+        "apps/admin/components/resource-edit-route.test.tsx",
+        "apps/admin/components/resource-list-route.test.tsx",
+        "apps/admin/components/resource-detail-route.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-12",
+      "tests": [
+        "apps/admin/components/resource-table.test.tsx",
+        "apps/admin/components/resource-detail-route.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-13",
+      "tests": [
+        "scripts/installed-smoke.mjs"
+      ]
+    }
+  ]
+}

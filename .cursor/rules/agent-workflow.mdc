@@ -5,6 +5,8 @@ alwaysApply: true
 
 # Agent workflow — be fast and cheap
 
+Read root `AGENTS.md`, nearest scoped AGENTS.md and `.ai/README.md` first. The canonical specification, TDD, evidence and security requirements take precedence over cost optimizations.
+
 Optimize for the smallest correct change. Token cost is real.
 
 ## Discovery

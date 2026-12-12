@@ -137,3 +137,33 @@ describe("api client", () => {
     expect(assign).toHaveBeenCalledWith("/login");
   });
 });
+
+describe("logout does not rotate credentials", () => {
+  afterEach(()=>{vi.unstubAllGlobals();vi.resetModules();});
+  it("never starts refresh after a logout failure",async()=>{
+    const f=vi.fn().mockResolvedValue(new Response(JSON.stringify({message:"Logout failed"}),{status:401}));
+    vi.stubGlobal("fetch",f);
+    vi.stubGlobal("window",{location:{pathname:"/dashboard",assign:vi.fn()}});
+    const {api}=await import("./api");
+    await expect(api("/auth/logout",{method:"POST"})).rejects.toMatchObject({status:401});
+    expect(f.mock.calls.map(c=>c[0])).toEqual(["/api/auth/logout"]);
+  });
+});
+
+describe("structured validation", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+  it("preserves bounded validation fields without reflecting arbitrary issues", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      code: "VALIDATION_ERROR", message: "Validation failed", issues: { fieldErrors: { title: ["Required", 1], "invalid/key": ["no"] } }
+    }), { status: 422 })));
+    const { api } = await import("./api");
+    await expect(api("/test")).rejects.toMatchObject({ status: 422, fieldErrors: { title: ["Required"] } });
+  });
+  it("does not expose field errors for other failures", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      code: "VALIDATION_ERROR", message: "Failed", issues: { fieldErrors: { title: ["secret"] } }
+    }), { status: 500 })));
+    const { api } = await import("./api");
+    await expect(api("/test")).rejects.toMatchObject({ status: 500, fieldErrors: undefined });
+  });
+});

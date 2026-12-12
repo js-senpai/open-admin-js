@@ -1,11 +1,17 @@
-import {NextRequest,NextResponse} from "next/server";
-import {API_URL} from "../../../../../lib/server-api";
+import { NextRequest } from "next/server";
+import { adminOrigin,authRedirect,authUpstream,safeToken } from "../../../../../lib/auth-proxy";
+import { sessionCookieOptions } from "../../../../../lib/session-cookies";
 export async function GET(req:NextRequest){
- const origin=(process.env.ADMIN_ORIGIN||req.nextUrl.origin).split(",")[0]!.trim();
- const failed=()=>NextResponse.redirect(new URL("/login?sso_error=1",origin));
- const r=await fetch(API_URL+"/auth/sso/oidc/start",{method:"POST",cache:"no-store",redirect:"error"}).catch(()=>null);
- if(!r?.ok)return failed();
- const data=await r.json().catch(()=>({}));if(typeof data.authorizeUrl!=="string"||typeof data.transaction!=="string")return failed();
- const url=new URL(data.authorizeUrl);if(url.protocol!=="https:")return failed();
- const res=NextResponse.redirect(url);res.cookies.set("oajs_oidc",data.transaction,{path:"/api/auth/oidc",httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",maxAge:600});res.headers.set("cache-control","no-store");return res;
+  const origin=adminOrigin(req);
+  const failed=()=>authRedirect(new URL("/login?sso_error=1",origin));
+  try{
+    const r=await authUpstream("/auth/sso/oidc/start",{method:"POST"},req.signal);
+    const {authorizeUrl,transaction}=r.data;
+    if(!r.ok||typeof authorizeUrl!=="string"||authorizeUrl.length>8192||!safeToken(transaction))return failed();
+    const url=new URL(authorizeUrl);
+    if(url.protocol!=="https:"||url.username||url.password)return failed();
+    const res=authRedirect(url);
+    res.cookies.set("oajs_oidc",transaction,sessionCookieOptions(600,"/api/auth/oidc"));
+    return res;
+  }catch{return failed();}
 }

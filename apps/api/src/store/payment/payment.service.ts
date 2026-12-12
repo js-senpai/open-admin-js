@@ -8,6 +8,16 @@ const hash=(x:string)=>createHash("sha256").update(x).digest("hex");
 type Buyer={id:string;email?:string};
 type Line={productId:string;quantity:number};
 
+function checkoutSessionUrl(session:Stripe.Checkout.Session,order:{id:string;total:number;currency:string},expectedId?:string):string{
+ if(typeof session.id!=="string"||!session.id||(expectedId!==undefined&&session.id!==expectedId)||session.metadata?.orderId!==order.id||session.amount_total!==order.total||session.currency?.toUpperCase()!==order.currency)throw new ServiceUnavailableException("Checkout requires reconciliation");
+ if(session.status!=="open"||!session.url)throw new ConflictException("Checkout is no longer open");
+ let url:URL;
+ try{url=new URL(session.url);}catch{throw new ServiceUnavailableException("Checkout requires reconciliation");}
+ if(url.protocol!=="https:"||url.username||url.password)throw new ServiceUnavailableException("Checkout requires reconciliation");
+ return session.url;
+}
+
+
 export function parseCheckout(body:unknown):{items:Line[];key:string}{
  if(!body||typeof body!=="object"||Array.isArray(body))throw new BadRequestException("Invalid checkout");
  const data=body as Record<string,unknown>;
@@ -57,16 +67,32 @@ export class PaymentService {
   if(order.status!=="pending")throw new ConflictException("Order is not pending");
   // Never create another provider session after one has been persisted.
   if(order.checkoutSessionId){
-   const existing=await stripe.checkout.sessions.retrieve(order.checkoutSessionId);
-   if(existing.status!=="open"||!existing.url)throw new ConflictException("Checkout is no longer open");
-   return {orderId:order.id,checkoutUrl:existing.url};
+   let existing:Stripe.Checkout.Session;
+   try{existing=await stripe.checkout.sessions.retrieve(order.checkoutSessionId);}catch{throw new ServiceUnavailableException("Checkout requires reconciliation");}
+   const checkoutUrl=checkoutSessionUrl(existing,order,order.checkoutSessionId);
+   await this.confirmCheckoutLink(order.id,existing.id);
+   return {orderId:order.id,checkoutUrl};
   }
   // Stripe retains idempotency keys for at least 24h. Do not retry ambiguous old requests.
   if(Date.now()-order.createdAt.getTime()>3600000)throw new ConflictException("Checkout requires reconciliation");
-  const session=await stripe.checkout.sessions.create({mode:"payment",payment_method_types:["card"],line_items:order.items.map(i=>({quantity:i.quantity,price_data:{currency:order!.currency.toLowerCase(),unit_amount:i.price,product_data:{name:i.name}}})),success_url,cancel_url,customer_email:order.email??undefined,metadata:{orderId:order.id},payment_intent_data:{metadata:{orderId:order.id}}},{idempotencyKey:"checkout-"+order.id});
-  if(!session.url)throw new ServiceUnavailableException("Payment session unavailable");
-  await this.prisma.order.updateMany({where:{id:order.id,status:"pending",checkoutSessionId:null},data:{checkoutSessionId:session.id}});
-  return {orderId:order.id,checkoutUrl:session.url};
+  let session:Stripe.Checkout.Session;
+  try{
+   session=await stripe.checkout.sessions.create({mode:"payment",payment_method_types:["card"],line_items:order.items.map(i=>({quantity:i.quantity,price_data:{currency:order!.currency.toLowerCase(),unit_amount:i.price,product_data:{name:i.name}}})),success_url,cancel_url,customer_email:order.email??undefined,metadata:{orderId:order.id},payment_intent_data:{metadata:{orderId:order.id}}},{idempotencyKey:"checkout-"+order.id});
+  }catch{throw new ServiceUnavailableException("Checkout requires reconciliation; retry only with the same key");}
+  const checkoutUrl=checkoutSessionUrl(session,order);
+  try{
+   await this.prisma.order.updateMany({where:{id:order.id,status:"pending",checkoutSessionId:null,total:order.total,currency:order.currency},data:{checkoutSessionId:session.id}});
+  }catch{throw new ServiceUnavailableException("Checkout requires reconciliation; retry only with the same key");}
+  // Another request may have won the conditional write. Never expose an unlinked session.
+  await this.confirmCheckoutLink(order.id,session.id);
+  return {orderId:order.id,checkoutUrl};
+ }
+ private async confirmCheckoutLink(id:string,sessionId:string){
+  let current;
+  try{current=await this.prisma.order.findUnique({where:{id},select:{status:true,checkoutSessionId:true}});}
+  catch{throw new ServiceUnavailableException("Checkout requires reconciliation");}
+  if(!current||current.checkoutSessionId!==sessionId)throw new ServiceUnavailableException("Checkout requires reconciliation");
+  if(current.status!=="pending")throw new ConflictException("Order is not pending");
  }
  async handleWebhook(provider:string,raw:Buffer,signature:string){
   const stripe=this.stripe();if(provider!=="stripe"||!signature||!raw.length)throw new BadRequestException("Invalid webhook");
@@ -82,15 +108,38 @@ export class PaymentService {
     if(order.checkoutSessionId!==session.id||session.amount_total!==order.total||session.currency?.toUpperCase()!==order.currency)throw new BadRequestException("Payment details mismatch");
     if(event.type==="checkout.session.expired"){await tx.order.updateMany({where:{id:order.id,status:"pending"},data:{status:"cancelled"}});return;}
     if(session.payment_status!=="paid"||typeof session.payment_intent!=="string")throw new BadRequestException("Payment not completed");
-    const changed=await tx.order.updateMany({where:{id:order.id,status:"pending"},data:{status:"paid",paymentIntentId:session.payment_intent}});
-    if(changed.count)await tx.transaction.create({data:{orderId:order.id,provider:"stripe",providerTxId:session.payment_intent,status:"succeeded",amount:order.total,currency:order.currency}});
+    const changed=await tx.order.updateMany({where:{id:order.id,status:"pending",checkoutSessionId:session.id,paymentIntentId:null},data:{status:"paid",paymentIntentId:session.payment_intent}});
+    if(changed.count){
+     await tx.transaction.create({data:{orderId:order.id,provider:"stripe",providerTxId:session.payment_intent,status:"succeeded",amount:order.total,currency:order.currency}});
+    }else{
+     const current=await tx.order.findUnique({where:{id:order.id}});
+     if(!current||current.paymentIntentId!==session.payment_intent||!["paid","refund_pending","refunded"].includes(current.status))throw new ServiceUnavailableException("Payment requires reconciliation");
+    }
    }else if(event.type==="charge.refunded"){
     const charge=event.data.object;if(typeof charge.payment_intent!=="string")return;
-    const order=await tx.order.findUnique({where:{paymentIntentId:charge.payment_intent}});
+    const reference=charge.metadata?.orderId;
+    let order=await tx.order.findUnique({where:{paymentIntentId:charge.payment_intent}});
+    if(!order&&reference){
+     const candidate=await tx.order.findUnique({where:{id:reference}});
+     // A signed event can arrive before checkout.session.completed. Roll back its receipt,
+     // rather than permanently marking an identified full refund processed.
+     if(candidate&&charge.amount_refunded===candidate.total){
+      if(charge.currency.toUpperCase()!==candidate.currency||candidate.paymentIntentId&&candidate.paymentIntentId!==charge.payment_intent)throw new BadRequestException("Refund details mismatch");
+      if(!candidate.paymentIntentId)throw new ServiceUnavailableException("Payment not reconciled yet");
+      order=candidate;
+     }
+    }
     if(!order)return;
-    if(charge.amount_refunded!==order.total||charge.currency.toUpperCase()!==order.currency)return;
-    const updated=await tx.order.updateMany({where:{id:order.id,status:{in:["paid","refund_pending"]}},data:{status:"refunded"}});
-    if(updated.count)await tx.transaction.create({data:{orderId:order.id,provider:"stripe",providerTxId:charge.id,status:"refunded",amount:order.total,currency:order.currency}});
+    if(reference&&reference!==order.id)throw new BadRequestException("Refund details mismatch");
+    if(charge.amount_refunded!==order.total)return;
+    if(charge.currency.toUpperCase()!==order.currency)throw new BadRequestException("Refund details mismatch");
+    const updated=await tx.order.updateMany({where:{id:order.id,paymentIntentId:charge.payment_intent,status:{in:["paid","refund_pending"]}},data:{status:"refunded"}});
+    if(updated.count){
+     await tx.transaction.create({data:{orderId:order.id,provider:"stripe",providerTxId:charge.id,status:"refunded",amount:order.total,currency:order.currency}});
+    }else{
+     const current=await tx.order.findUnique({where:{id:order.id}});
+     if(!current||current.status!=="refunded"||current.paymentIntentId!==charge.payment_intent)throw new ServiceUnavailableException("Refund requires reconciliation");
+    }
    }
   });}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==="P2002"&&await this.prisma.webhookLog.findUnique({where:{providerEventId:event.id}}))return {received:true,duplicate:true};throw e;}
   return {received:true};
@@ -111,7 +160,7 @@ export class PaymentService {
   if(order.status==="refunded")return {ok:true,status:"refunded"};
   if(order.status==="refund_pending")return {ok:true,status:"refund_pending"}; // reconciliation via signed webhook; no second submission
   const claimed=await this.prisma.$transaction(async tx=>{
-   const change=await tx.order.updateMany({where:{id,status:"paid"},data:{status:"refund_pending"}});
+   const change=await tx.order.updateMany({where:{id,status:"paid",paymentIntentId:order.paymentIntentId,total:order.total,currency:order.currency},data:{status:"refund_pending"}});
    if(change.count)await tx.auditLog.create({data:{userId:actorId,resource:"orders",resourceId:id,action:"refund.requested"}});
    return change.count;
   });

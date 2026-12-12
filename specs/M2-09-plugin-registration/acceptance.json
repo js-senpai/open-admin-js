@@ -1,0 +1,30 @@
+{
+  "id": "M2-09",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/api/src/plugins/plugin-registration.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/api/src/plugins/plugin-registration.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/api/src/plugins/plugin-registration.test.ts"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "apps/api/src/plugins/plugin-registration.test.ts",
+        "specs/M2-09-plugin-registration/acceptance.md"
+      ]
+    }
+  ]
+}

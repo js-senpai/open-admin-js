@@ -1,0 +1,37 @@
+{
+  "id": "M2-12",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/api/src/admin/safe-ai.service.test.ts",
+        "apps/api/src/admin/admin-ai.controller.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/api/src/admin/safe-ai.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/api/src/admin/safe-ai.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "apps/api/src/admin/admin-ai.controller.test.ts",
+        "apps/admin/app/api/backend/[...path]/route.test.ts"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "specs/M2-12-assistant-boundary/acceptance.md"
+      ]
+    }
+  ]
+}

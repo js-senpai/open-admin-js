@@ -1,0 +1,7 @@
+# M2-07 — Bounded BFF proxy
+
+AC-01: Preserve admin/jobs/auth-me route allowlist, strict path segments, same-origin mutation checks and cookie-only upstream authorization. Bound path/query sizes; never forward client cookies, authorization or arbitrary headers. No redirects, cache or upstream Set-Cookie.
+AC-02: Validate Content-Length as decimal nonnegative integer; enforce actual 15 MiB body size independently of declaration, reject mismatches, bound body-read time to 15s, cancel reader on failure, no upstream call for rejected input.
+AC-03: Bound upstream fetch and body lifetime to 30s via abort signal, propagate client cancellation, return sanitized 502 on transport error and 504 on upstream timeout. No retries. Streaming failures after headers cannot change HTTP status.
+AC-04: Accept JSON and application/*+json only, plus octet-stream attachment on exact authenticated GET/HEAD files/:id/download. Reject active HTML or arbitrary media, redirects and unexpected upstream response types. Return no-store, nosniff, sandbox CSP and no-referrer on success and error. Preserve retry-after/request ID; never forward upstream cookies. Empty-body statuses supported.
+AC-05: Unit tests with mocked fetch/streams and installed browser smoke; no external requests. CLI RC2 remains unpublished. Bounds are conservative defaults, not benchmarked capacity. Auth login/refresh/OIDC routes, upstream network trust/configuration, response-size quotas and rate limiting are separate.

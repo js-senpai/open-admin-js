@@ -1,0 +1,7 @@
+# CI economy and acceptance
+
+Draft PR updates run two runner jobs: the existing full workspace checks job (frozen install, lint/typecheck/test/build, disposable PostgreSQL/Redis and E2E) and Linux agent policy. The CLI, installed DB, legacy migration matrices, archive jobs, duplicate baseline coverage/audits, CodeQL diagnostics and Windows policy are deferred. Skipped jobs are not passing tests.
+
+Mark the PR Ready for review to run all existing 18 jobs across the four workflows. Non-draft updates run all checks. Main push CI and reusable release validation retain their full CI matrix; release calls retain dependency audit enforcement. Manual CI dispatch runs the full matrix with release audit enforcement and will fail on known advisories. Baseline also retains its existing manual dispatch. No repository rules or release gate checks were modified. Verify actual branch protection and required checks independently before merge; keep the PR draft until ready for full acceptance.
+
+Obsolete runs for the same PR/workflow are canceled; main/manual/release use unique run IDs. Batch spec, implementation and review commits into one branch update. No repeated manual dispatch for unchanged heads. The reduction from 18 to 2 runner jobs is a scheduling estimate, not measured billable minutes. Usage depends on repository visibility, plan, runner and duration. Check account billing/usage. M1/M2 blockers remain open.

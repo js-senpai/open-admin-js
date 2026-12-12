@@ -193,7 +193,7 @@
 <div class="docs-code-block" data-language="bash"><div class="docs-code-toolbar"><span class="docs-code-lang">bash</span><button type="button" class="docs-code-copy" data-copy-code>Copy</button></div><pre><code>pnpm install --frozen-lockfile
 pnpm runtime:pack
 node scripts/test-runtime.mjs</code></pre></div>
-<h3 id="runtime-migration">Convert an existing source project</h3><p>Use the matching CLI built from V2 source. Back up your project, database and uploads; upgrade application code first. Preview runtime conversion; archive mode requires pnpm and verifies checksums. Registry mode requires actual package publication.</p>
+<h3 id="runtime-migration">Convert an existing source project</h3><p>Use the matching CLI built from V2 source. Back up your project, database and uploads; upgrade application code first. Preview runtime conversion; archive mode requires pnpm and verifies checksums. Registry mode requires every dependency to be published and verified, not merely a public CLI or a green build.</p>
 <div class="docs-code-block" data-language="bash"><div class="docs-code-toolbar"><span class="docs-code-lang">bash</span><button type="button" class="docs-code-copy" data-copy-code>Copy</button></div><pre><code>openadminjs runtime
 openadminjs runtime --archives /path/to/runtime-artifacts
 openadminjs runtime --archives /path/to/runtime-artifacts --apply
@@ -203,7 +203,7 @@ pnpm build</code></pre></div>
 <h3 id="v2-security">Security and optional integrations</h3><p>Admin authentication uses same-origin BFF and HttpOnly session cookies; refresh rotation and replay revocation are server-side. Newly issued API tokens are hashed and read-only scoped; legacy tokens are revoked by migration. Plugins are trusted deployment-time extensions only. Files are private with authorized download. AI, OIDC and Stripe test commerce are disabled by default. Review the <a href="#security">security checklist</a> and <a href="https://github.com/js-senpai/open-admin-js/blob/main/docs/deployment.md">deployment reference</a>.</p>
 </section>
 <section id="installation">
-            <h2>Quickstart</h2><p>These npx commands use the published CLI, not the unpublished V2 candidate. For V2 build from the repository and follow the <a href="#v2-runtime">runtime candidate guide</a>.</p>
+            <h2>Quickstart</h2><p>These npx commands use the stable CLI channel by default. The V2 CLI prerelease exists, but the runtime RC set is incomplete. Do not use registry runtime mode until the complete set passes installed-package acceptance. See the <a href="https://github.com/js-senpai/open-admin-js/blob/main/docs/release-status.md">verified release status</a>. For V2 build from the repository and follow the <a href="#v2-runtime">runtime candidate guide</a>.</p>
             <p>
               Prerequisites: <strong>Node.js 20+</strong>, <strong>pnpm 9+</strong> (reference profile; npm/yarn compatibility requires separate validation), and the OpenAdminJS CLI.
               The flow mirrors a typical Nest.js workspace bootstrap: scaffold, migrate, seed, run. Dependency installation and core env prompts (DB/Redis/JWT) happen automatically during project creation, while admin origin and API port are prefilled with local defaults.

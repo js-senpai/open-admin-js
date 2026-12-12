@@ -1,0 +1,2 @@
+# Plan
+Write tests before behavioral changes. Use existing root Vitest and package-local test files; explicit CI command/config for packages without test scripts. Extend baseline to instrument these suites with the same provider. Keep release manifests and runtime sources unchanged. Review failures and record actual coverage. Follow-up specs address security changes with version/dependency closure.

@@ -1,0 +1,38 @@
+{
+  "id": "M2-10",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/api/src/admin/upload-validation.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/api/src/admin/admin-resource.service.test.ts",
+        "apps/api/src/admin/upload-validation.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/api/src/admin/admin-resource.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "packages/storage/src/local-storage.test.ts",
+        "scripts/runtime-consumer.mjs"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "scripts/installed-smoke.mjs",
+        "specs/M2-10-storage-boundary/acceptance.md"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "id": "M3-02",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/admin/components/app-shell.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/admin/components/app-shell.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/admin/components/app-shell.test.tsx",
+        "apps/admin/lib/workspace-search.test.mjs"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "scripts/installed-smoke.mjs"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "apps/admin/app/profile/page.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-06",
+      "tests": [
+        "apps/admin/app/profile/page.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-07",
+      "tests": [
+        "apps/admin/app/login/page.test.tsx",
+        "apps/admin/app/login/login-interaction.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-08",
+      "tests": [
+        "apps/admin/lib/locale.test.ts",
+        "apps/admin/app/settings/page.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-09",
+      "tests": [
+        "apps/admin/components/jobs-panel.test.tsx",
+        "apps/api/src/queue/queue.service.test.ts",
+        "apps/admin/components/app-shell.test.tsx"
+      ]
+    },
+    {
+      "id": "AC-10",
+      "tests": [
+        "apps/admin/app/notifications/page.test.tsx",
+        "apps/api/src/admin/admin-resource.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-11",
+      "tests": [
+        "apps/api/src/admin/admin-resource.service.test.ts",
+        "apps/admin/components/resource-list-route.test.tsx"
+      ]
+    }
+  ]
+}

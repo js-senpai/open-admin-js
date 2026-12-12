@@ -1,0 +1,39 @@
+{
+  "id": "M2-05",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "packages/nest/src/runtime.test.ts",
+        "apps/api/src/admin/admin-resource.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "packages/nest/src/runtime.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "packages/nest/src/runtime.test.ts",
+        "apps/api/src/admin/admin-resource.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "apps/api/src/graphql/admin-resources.resolver.test.ts",
+        "scripts/installed-smoke.mjs"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        ".github/workflows/ci.yml",
+        "docs/runtime-security-backlog.md"
+      ]
+    }
+  ]
+}

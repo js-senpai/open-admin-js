@@ -1,0 +1,7 @@
+# M2-15 — Exact permission and personal API token boundary
+
+AC-01: HTTP permission guards authorize only the exact required slug or literal wildcard within the authenticated realm. No fallback from arbitrary CASL actions to manage; namespaced actions remain distinct. Explicit role requirements still apply.
+AC-02: The private CASL factory preserves action names using the last dot; only literal wildcard grants manage/all. Ignore explicit manage/all aliases that would widen a non-wildcard permission. Cover negative custom and namespaced cases.
+AC-03: One registry-derived read-scope policy is used for personal token creation and authentication. Exclude sensitive resource names and their shared read slugs, reserved scope names, wildcard, non-read and stale/unknown scopes. Intersect stored scopes with current admin-role permissions; never inherit wildcard or bypass scopes into the token.
+AC-04: Personal tokens are accepted only for HTTP GET on explicitly opted-in admin controller handlers (resource metadata/search/list/record/file download), with explicit admin realm. No path-prefix authorization, overview, public or GraphQL access. Revoke/disabled user/live permission changes take effect on every request. Preserve JWT and resource-level ownership/field checks.
+AC-05: Regression tests, exact CI and English RBAC documentation; no schema, dependency, role seed, release or public package changes. Full arbitrary nested RBAC and concurrency acceptance remain separate gates.

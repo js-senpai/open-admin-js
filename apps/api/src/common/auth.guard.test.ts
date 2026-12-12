@@ -87,3 +87,40 @@ describe("AuthGuard", () => {
     expect((request.user as { id: string }).id).toBe("u1");
   });
 });
+
+describe("personal API token authorization", () => {
+  const token = "oajs_" + "a".repeat(43);
+  function fixture(options: {method?:string;realm?:string;optIn?:boolean;type?:string;scopes?:unknown;live?:string[];roleRealm?:string;revoked?:boolean;status?:string} = {}) {
+    const request: {headers:Record<string,string>;method:string;user?:unknown} = {headers:{authorization:"Bearer "+token},method:options.method??"GET"};
+    const ctx={getType:()=>options.type??"http",getHandler:()=>"handler",getClass:()=>"class",switchToHttp:()=>({getRequest:()=>request})};
+    const reflector={getAllAndOverride:vi.fn().mockReturnValue(options.realm??"admin"),get:vi.fn().mockReturnValue(options.optIn??true)};
+    const findUnique=vi.fn().mockResolvedValue({id:"key1",userId:"u1",revokedAt:options.revoked?new Date():null,scopes:options.scopes??["posts.read","jobs.read","*","notifications.read"],user:{status:options.status??"active",email:"fixture@example.test",roles:[{role:{realm:options.roleRealm??"admin",permissions:(options.live??["posts.read"]).map(name=>({permission:{name}}))}}]}});
+    const guard=new AuthGuard({verifyAsync:vi.fn()} as never,{apiToken:{findUnique}} as never,reflector as never,mockConfig as never);
+    return {guard,ctx,request,findUnique};
+  }
+  it("permits only explicitly opted-in GET handlers in the admin realm",async()=>{
+    for (const options of [{optIn:false},{method:"POST"},{realm:"public"}]) {
+      const f=fixture(options);
+      await expect(f.guard.canActivate(f.ctx as never)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(f.findUnique).not.toHaveBeenCalled();
+    }
+  });
+  it("intersects stored scopes with live admin permissions on each request",async()=>{
+    const f=fixture();
+    await expect(f.guard.canActivate(f.ctx as never)).resolves.toBe(true);
+    expect(f.request.user).toMatchObject({realm:"admin",roles:[],permissions:["posts.read"]});
+    f.findUnique.mockResolvedValueOnce({id:"key1",userId:"u1",revokedAt:null,scopes:["posts.read"],user:{status:"active",roles:[]}});
+    await expect(f.guard.canActivate(f.ctx as never)).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+  it("does not carry wildcard, bypass or restricted scopes through even an admin wildcard",async()=>{
+    const f=fixture({live:["*"],scopes:["posts.read","*","notifications.read.all","jobs.read","unknown.read"]});
+    await expect(f.guard.canActivate(f.ctx as never)).resolves.toBe(true);
+    expect(f.request.user).toMatchObject({permissions:["posts.read"]});
+  });
+  it("rejects revoked keys, disabled users, public-only roles and ineligible scopes",async()=>{
+    for (const options of [{revoked:true},{status:"blocked"},{roleRealm:"public"},{scopes:["jobs.read","*"],live:["*"]}]) {
+      const f=fixture(options);
+      await expect(f.guard.canActivate(f.ctx as never)).rejects.toBeInstanceOf(UnauthorizedException);
+    }
+  });
+});

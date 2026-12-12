@@ -1,0 +1,40 @@
+{
+  "id": "M2-15",
+  "criteria": [
+    {
+      "id": "AC-01",
+      "tests": [
+        "apps/api/src/common/permissions.guard.test.ts",
+        "apps/api/src/common/permission-policy.test.ts"
+      ]
+    },
+    {
+      "id": "AC-02",
+      "tests": [
+        "apps/api/src/common/casl-ability.factory.test.ts"
+      ]
+    },
+    {
+      "id": "AC-03",
+      "tests": [
+        "apps/api/src/common/permission-policy.test.ts",
+        "apps/api/src/common/auth.guard.test.ts",
+        "apps/api/src/admin/admin-resource.service.test.ts"
+      ]
+    },
+    {
+      "id": "AC-04",
+      "tests": [
+        "apps/api/src/common/auth.guard.test.ts",
+        "apps/api/src/admin/personal-token-routes.test.ts"
+      ]
+    },
+    {
+      "id": "AC-05",
+      "tests": [
+        "docs/rbac.md",
+        "specs/M2-15-exact-permissions/acceptance.md"
+      ]
+    }
+  ]
+}
