@@ -1,7 +1,7 @@
 name: Engineering baseline evidence
 on:
   push:
-    branches: [feat/m0-agent-engineering]
+    branches: [chore/rc2-zod-scalar-resolver-probe]
     paths:
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
@@ -173,7 +173,7 @@ jobs:
           done
           git diff --exit-code -- package.json pnpm-lock.yaml
           exit "$result"
-      - name: Resolve GraphQL security migration candidate (candidate only)
+      - name: Resolve Zod and independent GraphQL scalar candidate (candidate only)
         id: resolve
         if: ${{ !cancelled() }}
         run: |
@@ -183,29 +183,37 @@ jobs:
           import { readFileSync, writeFileSync } from 'node:fs';
           const load = path => JSON.parse(readFileSync(path, 'utf8'));
           const save = (path, data) => writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
-          const path = 'package.json';
-          const root = load(path);
+          const root = load('package.json');
           if (root.pnpm.overrides['next>sharp'] !== '0.35.5') throw Error('Sharp migration not applied');
-          for (const parent of ['@nestjs/graphql', '@graphql-tools/schema', '@graphql-tools/merge']) {
-            root.pnpm.overrides[parent + '>@graphql-tools/utils'] = '12.0.2';
+          if (Object.keys(root.pnpm.overrides).some(key => key.includes('>@graphql-tools/utils'))) throw Error('GraphQL utils migration must remain isolated');
+          for (const file of ['apps/api/package.json', 'apps/admin/package.json']) {
+            const pkg = load(file);
+            if (pkg.dependencies.zod !== '^3.24.1') throw Error('Unexpected Zod range: ' + file);
+            pkg.dependencies.zod = '4.6.6';
+            if (file === 'apps/api/package.json') {
+              if (pkg.dependencies['graphql-scalars'] !== '1.25.0') throw Error('Unexpected scalar dependency');
+              pkg.dependencies['graphql-scalars'] = '2.0.1';
+            } else {
+              if (pkg.dependencies['@hookform/resolvers'] !== '^3.9.1') throw Error('Unexpected form resolver range');
+              pkg.dependencies['@hookform/resolvers'] = '5.2.2';
+            }
+            save(file, pkg);
           }
-          save(path, root);
-          const apiPath = 'apps/api/package.json';
-          const api = load(apiPath);
-          if (api.dependencies['graphql-scalars'] !== '1.25.0') throw Error('Unexpected scalar dependency');
-          api.dependencies['graphql-scalars'] = '2.0.1';
-          save(apiPath, api);
           NODE
-          npm view @graphql-tools/utils@12.0.2 engines peerDependencies --json --registry=https://registry.npmjs.org
+          npm view zod@4.6.6 engines --json --registry=https://registry.npmjs.org
+          npm view @hookform/resolvers@5.2.2 peerDependencies --json --registry=https://registry.npmjs.org
           npm view graphql-scalars@2.0.1 engines peerDependencies --json --registry=https://registry.npmjs.org
+          # Investigate the blocked utils upgrade without changing its actual dependencies.
+          npm view @graphql-tools/utils@12.0.2 dependencies engines --json --registry=https://registry.npmjs.org
+          npm view '@whatwg-node/promise-helpers@^2.0.0' version engines --json --registry=https://registry.npmjs.org
           timeout 120s pnpm install --lockfile-only --ignore-scripts --strict-peer-dependencies --registry=https://registry.npmjs.org
           timeout 30s pnpm install --lockfile-only --ignore-scripts --frozen-lockfile --registry=https://registry.npmjs.org
           git diff --check
-          git diff --no-color -- > baseline-artifacts/graphql-candidate.patch
-          test -s baseline-artifacts/graphql-candidate.patch
-          sha256sum baseline-artifacts/graphql-candidate.patch
-          if [ "$(wc -c < baseline-artifacts/graphql-candidate.patch)" -le 500000 ]; then
-            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/graphql-candidate.patch
+          git diff --no-color -- > baseline-artifacts/zod-scalar-candidate.patch
+          test -s baseline-artifacts/zod-scalar-candidate.patch
+          sha256sum baseline-artifacts/zod-scalar-candidate.patch
+          if [ "$(wc -c < baseline-artifacts/zod-scalar-candidate.patch)" -le 500000 ]; then
+            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/zod-scalar-candidate.patch
           else
             echo "Candidate patch available in artifact only."
           fi
@@ -215,14 +223,16 @@ jobs:
             printf '%s\n' "$status" > "baseline-artifacts/candidate-$scope-audit.exit"
             node scripts/ai/audit-summary.mjs "baseline-artifacts/candidate-$scope-audit.json" "$status" || true
           done
-      - name: Validate GraphQL migration (installed schema and resolver tests)
+      - name: Validate Zod and GraphQL scalar migration (installed tests)
         if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
         run: |
           set -euo pipefail
           timeout 180s pnpm install --frozen-lockfile --registry=https://registry.npmjs.org
           pnpm --filter @openadminjs/resource build
           pnpm --filter @openadminjs/api typecheck
-          pnpm --filter @openadminjs/api exec vitest run src/graphql
+          pnpm --filter @openadminjs/api exec vitest run src/graphql src/admin src/plugins
+          pnpm --filter @openadminjs/admin typecheck
+          pnpm --filter @openadminjs/admin test
           (cd apps/api && node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import { createRequire } from 'node:module';
