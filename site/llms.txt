@@ -7,8 +7,8 @@ The repository contains a V2 Open Core development candidate. The verified npm s
 ## Documentation
 
 - [Verified release status](https://raw.githubusercontent.com/js-senpai/open-admin-js/main/docs/release-status.md): Registry snapshot and limitations; not a live registry feed.
-- [Landing page](https://js-senpai.github.io/open-admin-js/): Product overview and quickstart.
-- [Developer documentation](https://js-senpai.github.io/open-admin-js/docs.html): Resource contract, CLI, HTTP API, admin UI, security and V2 migration.
+- [Landing page](https://openadminjs.pages.dev/): Product overview and quickstart.
+- [Developer documentation](https://openadminjs.pages.dev/docs): Resource contract, CLI, HTTP API, admin UI, security and V2 migration.
 - [README](https://raw.githubusercontent.com/js-senpai/open-admin-js/main/README.md): Requirements, quickstart, configuration and repository structure.
 - [Runtime packages and Prisma schema](https://raw.githubusercontent.com/js-senpai/open-admin-js/main/docs/runtime-and-schema.md): Independently versioned packages, archive conversion, schema composition and reviewed migration planning.
 - [V2 migration and release gates](https://raw.githubusercontent.com/js-senpai/open-admin-js/main/docs/v2-migration.md): Candidate status, security changes, limitations and acceptance criteria.

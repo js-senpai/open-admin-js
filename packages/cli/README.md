@@ -2,7 +2,7 @@
 
 **`openadminjs` is a CLI scaffold generator**, not a runtime library you import into React/Next/Nest apps. It creates a full monorepo (NestJS API, Next.js admin/web, shared packages).
 
-Full documentation: [https://js-senpai.github.io/open-admin-js/docs.html](https://js-senpai.github.io/open-admin-js/docs.html)
+Full documentation: [https://openadminjs.pages.dev/docs](https://openadminjs.pages.dev/docs)
 
 ## Requirements
 

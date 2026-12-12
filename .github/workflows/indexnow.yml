@@ -1,17 +1,21 @@
-name: Notify IndexNow after Pages deployment
+name: Notify IndexNow for Cloudflare Pages
 on:
-  deployment_status:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'scripts/submit-indexnow.mjs'
+      - '.github/workflows/indexnow.yml'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: indexnow-pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   notify:
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'github-pages') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -20,4 +24,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - run: node scripts/submit-indexnow.mjs
+      - name: Verify live URLs and notify IndexNow
+        run: |
+          for attempt in 1 2 3; do
+            if node scripts/submit-indexnow.mjs; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then sleep 20; fi
+          done
+          exit 1
