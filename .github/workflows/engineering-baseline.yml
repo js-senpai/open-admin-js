@@ -173,7 +173,7 @@ jobs:
           done
           git diff --exit-code -- package.json pnpm-lock.yaml
           exit "$result"
-      - name: Resolve Nodemailer 10 migration candidate (candidate only)
+      - name: Resolve Sharp migration candidate (candidate only)
         id: resolve
         if: ${{ !cancelled() }}
         run: |
@@ -185,26 +185,25 @@ jobs:
           const save = (path, data) => writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
           const path = 'package.json';
           const root = load(path);
-          if (root.devDependencies.vitest !== '4.1.12' || root.pnpm.overrides.nodemailer !== '^8.0.5') throw Error('Unexpected migration base');
-          delete root.pnpm.overrides.nodemailer;
+          if (root.pnpm.overrides.nodemailer) throw Error('Mail migration not applied');
+          root.pnpm.overrides['next>sharp'] = '0.35.5';
           save(path, root);
-          for (const [file, section] of [['apps/api/package.json', 'dependencies'], ['packages/mail/package.json', 'devDependencies']]) {
-            const pkg = load(file);
-            if (pkg[section].nodemailer !== '^8.0.5') throw Error('Unexpected mail dependency: ' + file);
-            pkg[section].nodemailer = '10.1.4';
-            save(file, pkg);
-          }
+          const brandPath = 'packages/brand/package.json';
+          const brand = load(brandPath);
+          if (brand.dependencies.sharp !== '0.33.5') throw Error('Unexpected brand Sharp version');
+          brand.dependencies.sharp = '0.35.5';
+          save(brandPath, brand);
           NODE
-          npm view nodemailer@10.1.4 engines dependencies --json --registry=https://registry.npmjs.org
-          npm view @types/nodemailer dist-tags --json --registry=https://registry.npmjs.org
+          npm view sharp@0.35.5 engines optionalDependencies --json --registry=https://registry.npmjs.org
+          npm view next@15.5.29 optionalDependencies --json --registry=https://registry.npmjs.org
           timeout 120s pnpm install --lockfile-only --ignore-scripts --strict-peer-dependencies --registry=https://registry.npmjs.org
           timeout 30s pnpm install --lockfile-only --ignore-scripts --frozen-lockfile --registry=https://registry.npmjs.org
           git diff --check
-          git diff --no-color -- > baseline-artifacts/mail-candidate.patch
-          test -s baseline-artifacts/mail-candidate.patch
-          sha256sum baseline-artifacts/mail-candidate.patch
-          if [ "$(wc -c < baseline-artifacts/mail-candidate.patch)" -le 500000 ]; then
-            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/mail-candidate.patch
+          git diff --no-color -- > baseline-artifacts/sharp-candidate.patch
+          test -s baseline-artifacts/sharp-candidate.patch
+          sha256sum baseline-artifacts/sharp-candidate.patch
+          if [ "$(wc -c < baseline-artifacts/sharp-candidate.patch)" -le 500000 ]; then
+            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/sharp-candidate.patch
           else
             echo "Candidate patch available in artifact only."
           fi
@@ -214,16 +213,33 @@ jobs:
             printf '%s\n' "$status" > "baseline-artifacts/candidate-$scope-audit.exit"
             node scripts/ai/audit-summary.mjs "baseline-artifacts/candidate-$scope-audit.json" "$status" || true
           done
-      - name: Validate mail migration (focused installed tests)
+      - name: Validate Sharp migration (native image processing)
         if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
         run: |
           set -euo pipefail
           timeout 180s pnpm install --frozen-lockfile --registry=https://registry.npmjs.org
-          pnpm --filter @openadminjs/mail typecheck
-          pnpm --filter @openadminjs/mail test
-          pnpm --filter @openadminjs/resource build
-          pnpm --filter @openadminjs/api typecheck
-          pnpm --filter @openadminjs/api exec vitest run src/mail
+          pnpm --filter @openadminjs/brand test
+          pnpm --filter @openadminjs/brand build
+          for app in admin web; do
+            (cd "apps/$app" && node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { createRequire } from 'node:module';
+          const req = createRequire(import.meta.url);
+          const nextRequire = createRequire(req.resolve('next/package.json'));
+          const sharp = nextRequire('sharp');
+          assert.equal(sharp.versions.sharp, '0.35.5');
+          const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>');
+          const png = await sharp(svg).resize(4, 4).png().toBuffer();
+          const meta = await sharp(png).metadata();
+          assert.equal(meta.format, 'png');
+          assert.equal(meta.width, 4);
+          assert.equal(meta.height, 4);
+          const result = await sharp(png).webp().toBuffer();
+          assert.equal((await sharp(result).metadata()).format, 'webp');
+          console.log('Next-resolved Sharp PNG/WebP smoke passed');
+          NODE
+            )
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

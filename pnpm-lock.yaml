@@ -13,7 +13,6 @@ overrides:
   webpack@>=5.49.0 <5.104.1: '>=5.104.1'
   ajv@>=7.0.0-alpha.0 <8.18.0: '>=8.18.0'
   file-type@>=13.0.0 <21.3.2: '>=21.3.2'
-  nodemailer: ^8.0.5
   picomatch@>=4.0.0 <4.0.4: '>=4.0.4'
   postcss@<8.5.10: '>=8.5.10'
   '@nestjs/apollo': 13.4.0
@@ -278,8 +277,8 @@ importers:
         specifier: ^5.10.1
         version: 5.10.1
       nodemailer:
-        specifier: ^8.0.5
-        version: 8.0.7
+        specifier: 10.1.4
+        version: 10.1.4
       openid-client:
         specifier: 6.8.2
         version: 6.8.2
@@ -535,8 +534,8 @@ importers:
         specifier: ^8.0.0
         version: 8.0.0
       nodemailer:
-        specifier: ^8.0.5
-        version: 8.0.7
+        specifier: 10.1.4
+        version: 10.1.4
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
@@ -5505,9 +5504,9 @@ packages:
     resolution: {integrity: sha512-d5F42lBs2joQkGNrIMVwWvM9wfSqvU/a3Lg+1GJMbNhflgOE6riYjwjkfCyNzNpvblWPeLIUn5Z78Rx6mAGXBg==}
     engines: {node: '>=18'}
 
-  nodemailer@8.0.7:
-    resolution: {integrity: sha512-pkjE4mkBzQjdJT4/UmlKl3pX0rC9fZmjh7c6C9o7lv66Ac6w9WCnzPzhbPNxwZAzlF4mdq4CSWB5+FbK6FWCow==}
-    engines: {node: '>=6.0.0'}
+  nodemailer@10.1.4:
+    resolution: {integrity: sha512-EsMnOR2oRv4LGnWvHgcVYkkQ4O2j8KO4WTw6l+PHR4sOXo8SAgIraxtEnGDmotjbhv0hDsu3IuDIFZm8iXwO4A==}
+    engines: {node: '>=20.0.0'}
 
   normalize-path@3.0.0:
     resolution: {integrity: sha512-6eZs5Ls3WtCisHWp9S2GUy8dqkpGi4BVSz3GaqiE6ezub0512ESztXUwUB6C6IKbQkY2Pnb/mD4WYojCRwcwLA==}
@@ -11883,7 +11882,7 @@ snapshots:
 
   node-releases@2.0.69: {}
 
-  nodemailer@8.0.7: {}
+  nodemailer@10.1.4: {}
 
   normalize-path@3.0.0: {}
 
