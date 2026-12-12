@@ -173,7 +173,7 @@ jobs:
           done
           git diff --exit-code -- package.json pnpm-lock.yaml
           exit "$result"
-      - name: Resolve GraphQL security migration candidate (candidate only)
+      - name: Resolve Prisma deepmerge security candidate (candidate only)
         id: resolve
         if: ${{ !cancelled() }}
         run: |
@@ -185,27 +185,23 @@ jobs:
           const save = (path, data) => writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
           const path = 'package.json';
           const root = load(path);
-          if (root.pnpm.overrides['next>sharp'] !== '0.35.5') throw Error('Sharp migration not applied');
-          for (const parent of ['@nestjs/graphql', '@graphql-tools/schema', '@graphql-tools/merge']) {
-            root.pnpm.overrides[parent + '>@graphql-tools/utils'] = '12.0.2';
-          }
+          if (load('apps/api/package.json').dependencies.zod !== '4.6.6') throw Error('Zod migration not applied');
+          root.pnpm.overrides['@prisma/config>deepmerge-ts'] = '8.0.0';
           save(path, root);
-          const apiPath = 'apps/api/package.json';
-          const api = load(apiPath);
-          if (api.dependencies['graphql-scalars'] !== '1.25.0') throw Error('Unexpected scalar dependency');
-          api.dependencies['graphql-scalars'] = '2.0.1';
-          save(apiPath, api);
           NODE
-          npm view @graphql-tools/utils@12.0.2 engines peerDependencies --json --registry=https://registry.npmjs.org
-          npm view graphql-scalars@2.0.1 engines peerDependencies --json --registry=https://registry.npmjs.org
+          npm view deepmerge-ts@8.0.0 engines exports --json --registry=https://registry.npmjs.org
+          npm view @prisma/config@6.19.3 dependencies engines --json --registry=https://registry.npmjs.org
+          npm view '@graphql-tools/utils@>=12.0.2' version engines dependencies --json --registry=https://registry.npmjs.org > baseline-artifacts/graphql-utils-registry.json
+          head -c 30000 baseline-artifacts/graphql-utils-registry.json
+          printf '\n'
           timeout 120s pnpm install --lockfile-only --ignore-scripts --strict-peer-dependencies --registry=https://registry.npmjs.org
           timeout 30s pnpm install --lockfile-only --ignore-scripts --frozen-lockfile --registry=https://registry.npmjs.org
           git diff --check
-          git diff --no-color -- > baseline-artifacts/graphql-candidate.patch
-          test -s baseline-artifacts/graphql-candidate.patch
-          sha256sum baseline-artifacts/graphql-candidate.patch
-          if [ "$(wc -c < baseline-artifacts/graphql-candidate.patch)" -le 500000 ]; then
-            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/graphql-candidate.patch
+          git diff --no-color -- > baseline-artifacts/prisma-candidate.patch
+          test -s baseline-artifacts/prisma-candidate.patch
+          sha256sum baseline-artifacts/prisma-candidate.patch
+          if [ "$(wc -c < baseline-artifacts/prisma-candidate.patch)" -le 500000 ]; then
+            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/prisma-candidate.patch
           else
             echo "Candidate patch available in artifact only."
           fi
@@ -215,32 +211,20 @@ jobs:
             printf '%s\n' "$status" > "baseline-artifacts/candidate-$scope-audit.exit"
             node scripts/ai/audit-summary.mjs "baseline-artifacts/candidate-$scope-audit.json" "$status" || true
           done
-      - name: Validate GraphQL migration (installed schema and resolver tests)
+      - name: Validate Prisma migration (disposable schema checks)
         if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        env:
+          DATABASE_URL: postgresql://fixture:fixture@localhost:5432/fixture
         run: |
           set -euo pipefail
           timeout 180s pnpm install --frozen-lockfile --registry=https://registry.npmjs.org
+          pnpm exec prisma validate --schema prisma/schema.prisma
+          pnpm --filter @openadminjs/api prisma:generate
+          pnpm --filter @openadminjs/prisma test
+          pnpm schema:check
           pnpm --filter @openadminjs/resource build
           pnpm --filter @openadminjs/api typecheck
-          pnpm --filter @openadminjs/api exec vitest run src/graphql
-          (cd apps/api && node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          import { createRequire } from 'node:module';
-          import { graphql } from 'graphql';
-          import { GraphQLJSON } from 'graphql-scalars';
-          const req = createRequire(import.meta.url);
-          const nest = createRequire(req.resolve('@nestjs/graphql'));
-          const { makeExecutableSchema } = nest('@graphql-tools/schema');
-          const schema = makeExecutableSchema({
-            typeDefs: 'scalar JSON\n type Query { echo(value: JSON!): JSON! }',
-            resolvers: { JSON: GraphQLJSON, Query: { echo: (_root, { value }) => value } },
-          });
-          const result = await graphql({ schema, source: 'query($value: JSON!) { echo(value: $value) }', variableValues: { value: { ok: true, list: [1, null] } } });
-          assert.equal(result.errors, undefined);
-          assert.deepEqual(JSON.parse(JSON.stringify(result.data)), { echo: { ok: true, list: [1, null] } });
-          console.log('GraphQL executable schema and JSON scalar round trip passed');
-          NODE
-          )
+          pnpm --filter @openadminjs/api exec vitest run src/common/prisma.service.test.ts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
