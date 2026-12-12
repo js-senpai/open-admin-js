@@ -1,5 +1,13 @@
 name: Engineering baseline evidence
 on:
+  push:
+    branches: [feat/m0-agent-engineering]
+    paths:
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - '**/package.json'
+      - '.github/workflows/engineering-baseline.yml'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
@@ -11,7 +19,7 @@ permissions:
   contents: read
 jobs:
   registry:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft) }}
     name: Public npm and package graph
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -56,7 +64,7 @@ jobs:
           name: engineering-registry-and-graph
           path: baseline-artifacts/
   coverage:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft) }}
     name: Workspace coverage baseline (informational)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -131,3 +139,43 @@ jobs:
         with:
           name: engineering-coverage
           path: baseline-artifacts/
+
+  dependency-triage:
+    if: ${{ github.event_name == 'push' }}
+    name: Dependency advisory triage (lockfile)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Capture both audit scopes and advisory remediation ranges
+        run: |
+          set -euo pipefail
+          mkdir -p baseline-artifacts
+          result=0
+          for scope in prod dev; do
+            status=0
+            file="baseline-artifacts/$scope-audit.json"
+            timeout 90s pnpm audit --"$scope" --json --registry=https://registry.npmjs.org > "$file" 2> "baseline-artifacts/$scope-audit.stderr" || status=$?
+            printf '%s\n' "$status" > "baseline-artifacts/$scope-audit.exit"
+            echo "Audit scope: $scope"
+            node scripts/ai/audit-summary.mjs "$file" "$status" | tee "baseline-artifacts/$scope-audit-summary.json" || result=1
+            jq -c 'if (.advisories | type) == "object" then .advisories[] | {id, github_advisory_id, module_name, severity, vulnerable_versions, patched_versions, findings: [.findings[]? | {version, paths}]} else error("Missing advisory data") end' "$file" > "baseline-artifacts/$scope-advisories.jsonl" || result=1
+            head -c 250000 "baseline-artifacts/$scope-advisories.jsonl"
+            printf '\n'
+          done
+          git diff --exit-code -- package.json pnpm-lock.yaml
+          exit "$result"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: dependency-advisory-triage
+          path: baseline-artifacts/
+          retention-days: 7
