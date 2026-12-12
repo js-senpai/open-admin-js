@@ -173,7 +173,7 @@ jobs:
           done
           git diff --exit-code -- package.json pnpm-lock.yaml
           exit "$result"
-      - name: Resolve reviewed critical production updates (candidate only)
+      - name: Resolve reviewed compatible dependency updates (candidate only)
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
@@ -182,32 +182,35 @@ jobs:
           import { readFileSync, writeFileSync } from 'node:fs';
           const load = path => JSON.parse(readFileSync(path, 'utf8'));
           const save = (path, data) => writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
-          const paths = ['package.json', 'packages/cli/template/package.json'];
-          for (const path of paths) {
-            const data = load(path);
-            const overrides = data.pnpm.overrides;
-            if (path === 'package.json') {
-              delete overrides['next@>=12.2.0 <15.5.18'];
-              overrides['next@>=15.0.0 <15.5.29'] = '15.5.29';
-            }
-            overrides['proxy-addr'] = '2.0.8';
-            save(path, data);
-          }
-          for (const path of ['apps/admin/package.json', 'apps/web/package.json']) {
-            const data = load(path);
-            if (!/^\^15\.5\.(18|29)$/.test(data.dependencies.next)) throw Error('Unexpected Next.js dependency range');
-            data.dependencies.next = '^15.5.29';
-            save(path, data);
-          }
+          const path = 'package.json';
+          const data = load(path);
+          const overrides = data.pnpm.overrides;
+          const reviewed = {
+            'ws@>=7.0.0 <7.5.14': '7.5.14',
+            'ws@>=8.0.0 <8.23.0': '8.23.0',
+            'qs@>=6.0.0 <6.16.1': '6.16.1',
+            'multer@<2.5.0': '2.5.0',
+            'js-yaml@>=4.0.0 <4.3.2': '4.3.2',
+            'body-parser@>=2.0.0 <2.4.0': '2.4.0',
+            'browserslist@>=4.0.0 <4.28.7': '4.28.7',
+            'source-map-js@>=1.0.0 <1.2.2': '1.2.2',
+            'cross-spawn@>=7.0.0 <7.1.1': '7.1.1',
+            'effect@>=3.0.0 <3.22.1': '3.22.1',
+          };
+          if (overrides['proxy-addr'] !== '2.0.8' || overrides['next@>=15.0.0 <15.5.29'] !== '15.5.29') throw Error('Critical batch not applied');
+          delete overrides['multer@<2.1.1'];
+          delete overrides['js-yaml@>=4.0.0 <4.1.1'];
+          Object.assign(overrides, reviewed);
+          save(path, data);
           NODE
           timeout 120s pnpm install --lockfile-only --ignore-scripts --registry=https://registry.npmjs.org
           timeout 30s pnpm install --lockfile-only --ignore-scripts --frozen-lockfile --registry=https://registry.npmjs.org
           git diff --check
-          git diff --no-color -- package.json packages/cli/template/package.json apps/admin/package.json apps/web/package.json pnpm-lock.yaml > baseline-artifacts/critical-candidate.patch
-          test -s baseline-artifacts/critical-candidate.patch
-          sha256sum baseline-artifacts/critical-candidate.patch
-          if [ "$(wc -c < baseline-artifacts/critical-candidate.patch)" -le 180000 ]; then
-            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/critical-candidate.patch
+          git diff --no-color -- package.json packages/cli/template/package.json apps/admin/package.json apps/web/package.json pnpm-lock.yaml > baseline-artifacts/compatible-candidate.patch
+          test -s baseline-artifacts/compatible-candidate.patch
+          sha256sum baseline-artifacts/compatible-candidate.patch
+          if [ "$(wc -c < baseline-artifacts/compatible-candidate.patch)" -le 180000 ]; then
+            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/compatible-candidate.patch
           else
             echo "Candidate patch available in artifact only."
           fi
