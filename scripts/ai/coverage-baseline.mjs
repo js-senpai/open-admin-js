@@ -13,7 +13,7 @@ for(const {path,manifest} of readProjects(process.cwd())) {
   const reports=join(out,path.replace("/","--"));
   const start=Date.now();
   const include=["src/**/*.{ts,tsx,js,mjs}","app/**/*.{ts,tsx,js,mjs}","components/**/*.{ts,tsx,js,mjs}","lib/**/*.{ts,tsx,js,mjs}","middleware.ts"];
-  const args=[...(additional?["--dir",path,"exec","vitest","run","--config","../../scripts/ai/runtime-contracts.config.mjs"]:["--filter",manifest.name,"run","test"]),"--coverage.enabled","--coverage.provider=v8","--coverage.all",...include.map(p=>"--coverage.include="+p),"--coverage.exclude=**/*.{test,spec,stories}.{ts,tsx,js,mjs}","--coverage.exclude=**/*.d.ts","--coverage.exclude=**/test-setup.ts","--coverage.reporter=json-summary","--coverage.reporter=json","--coverage.reporter=text-summary","--coverage.reportsDirectory="+reports];
+  const args=[...(additional?["--dir",path,"exec","vitest","run","--config","../../scripts/ai/runtime-contracts.config.mjs"]:["--filter",manifest.name,"run","test"]),"--coverage.enabled","--coverage.provider=v8",...include.map(p=>"--coverage.include="+p),"--coverage.exclude=**/*.{test,spec,stories}.{ts,tsx,js,mjs}","--coverage.exclude=**/*.d.ts","--coverage.exclude=**/test-setup.ts","--coverage.reporter=json-summary","--coverage.reporter=json","--coverage.reporter=text-summary","--coverage.reportsDirectory="+reports];
   const result=spawnSync("pnpm",args,{stdio:"inherit",timeout:8*60*1000});
   let report=null;
   try {report=JSON.parse(readFileSync(join(reports,"coverage-summary.json"),"utf8"));}catch{}

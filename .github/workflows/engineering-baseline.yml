@@ -144,7 +144,7 @@ jobs:
     if: ${{ github.event_name == 'push' }}
     name: Dependency advisory triage (lockfile)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -173,7 +173,8 @@ jobs:
           done
           git diff --exit-code -- package.json pnpm-lock.yaml
           exit "$result"
-      - name: Resolve Vitest 4 migration candidate (candidate only)
+      - name: Resolve Nodemailer 10 migration candidate (candidate only)
+        id: resolve
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
@@ -182,41 +183,28 @@ jobs:
           import { readFileSync, writeFileSync } from 'node:fs';
           const load = path => JSON.parse(readFileSync(path, 'utf8'));
           const save = (path, data) => writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
-          import { execFileSync } from 'node:child_process';
           const path = 'package.json';
-          const data = load(path);
-          const overrides = data.pnpm.overrides;
-          if (overrides['vite'] !== '^6.4.4') throw Error('Tooling batch not applied');
-          // Preserve the patched Vite 6 floor without forcing Vitest 4 to use Vite 6.
-          delete overrides.vite;
-          overrides['vite@>=6.0.0 <6.4.4'] = '6.4.4';
-          save(path, data);
-          const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(p => p === 'package.json' || p.endsWith('/package.json'));
-          let updated = 0;
-          for (const file of files) {
+          const root = load(path);
+          if (root.devDependencies.vitest !== '4.1.12' || root.pnpm.overrides.nodemailer !== '^8.0.5') throw Error('Unexpected migration base');
+          delete root.pnpm.overrides.nodemailer;
+          save(path, root);
+          for (const [file, section] of [['apps/api/package.json', 'dependencies'], ['packages/mail/package.json', 'devDependencies']]) {
             const pkg = load(file);
-            if (!pkg.devDependencies?.vitest) continue;
-            if (pkg.devDependencies.vitest !== '^3.2.0') throw Error('Unexpected Vitest range: ' + file);
-            pkg.devDependencies.vitest = '4.1.12';
+            if (pkg[section].nodemailer !== '^8.0.5') throw Error('Unexpected mail dependency: ' + file);
+            pkg[section].nodemailer = '10.1.4';
             save(file, pkg);
-            updated++;
           }
-          if (updated < 10) throw Error('Unexpected Vitest workspace inventory');
-          console.log('Vitest manifests updated:', updated);
-          // Vitest 4 includes untested files through explicit coverage.include; coverage.all was removed.
-          const coverage = 'scripts/ai/coverage-baseline.mjs';
-          const source = readFileSync(coverage, 'utf8');
-          if (!source.includes('"--coverage.all",')) throw Error('Unexpected coverage CLI contract');
-          writeFileSync(coverage, source.replace('"--coverage.all",', ''));
           NODE
-          timeout 120s pnpm install --lockfile-only --ignore-scripts --registry=https://registry.npmjs.org
+          npm view nodemailer@10.1.4 engines dependencies --json --registry=https://registry.npmjs.org
+          npm view @types/nodemailer dist-tags --json --registry=https://registry.npmjs.org
+          timeout 120s pnpm install --lockfile-only --ignore-scripts --strict-peer-dependencies --registry=https://registry.npmjs.org
           timeout 30s pnpm install --lockfile-only --ignore-scripts --frozen-lockfile --registry=https://registry.npmjs.org
           git diff --check
-          git diff --no-color -- > baseline-artifacts/vitest-candidate.patch
-          test -s baseline-artifacts/vitest-candidate.patch
-          sha256sum baseline-artifacts/vitest-candidate.patch
-          if [ "$(wc -c < baseline-artifacts/vitest-candidate.patch)" -le 500000 ]; then
-            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/vitest-candidate.patch
+          git diff --no-color -- > baseline-artifacts/mail-candidate.patch
+          test -s baseline-artifacts/mail-candidate.patch
+          sha256sum baseline-artifacts/mail-candidate.patch
+          if [ "$(wc -c < baseline-artifacts/mail-candidate.patch)" -le 500000 ]; then
+            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/mail-candidate.patch
           else
             echo "Candidate patch available in artifact only."
           fi
@@ -226,6 +214,16 @@ jobs:
             printf '%s\n' "$status" > "baseline-artifacts/candidate-$scope-audit.exit"
             node scripts/ai/audit-summary.mjs "baseline-artifacts/candidate-$scope-audit.json" "$status" || true
           done
+      - name: Validate mail migration (focused installed tests)
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          timeout 180s pnpm install --frozen-lockfile --registry=https://registry.npmjs.org
+          pnpm --filter @openadminjs/mail typecheck
+          pnpm --filter @openadminjs/mail test
+          pnpm --filter @openadminjs/resource build
+          pnpm --filter @openadminjs/api typecheck
+          pnpm --filter @openadminjs/api exec vitest run src/mail
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
