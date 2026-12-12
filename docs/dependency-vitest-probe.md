@@ -1,0 +1,7 @@
+# Vitest 4 resolver probe — 2026-12-12
+
+Source candidate run 48975546198, job 150636047178, head 8920950. Lockfile-only resolution and frozen check passed. Production 0 critical / 15 high / 14 moderate / 0 low (29), development 0 / 6 / 23 / 2 (31), down from 5 / 6 / 28 / 2 (41). Tinypool was removed by migration. However, the runner reported six unmet Vite peer constraints (three Vitest and three mocker occurrences): expected 6.4.4, resolved 6.4.6. This candidate is **not applied**. Root cause hypothesis: pnpm's scoped Vite override intersects the broader peer range and rewrites it to the exact target; registry peer metadata must be inspected to confirm.
+
+Probe: delete the Vite override, explicitly pin the previously audited Vite 6.4.6 in root and generated template, resolve all 23 Vitest manifests with strict peer checks, retain explicit coverage.include and remove coverage.all (see https://v4.vitest.dev/guide/migration.html). Record registry engine/peer metadata, frozen lockfile validation, both audits and exact patch. Focused installed tests for core, CLI and admin plus Storybook build are conditional on resolver success. Probe is not release acceptance; Node 20/22/24 matrix, generated npm/pnpm/yarn consumers, full workspace and integration tests remain required.
+
+The probe branch is separate so the current PR CI can finish without another cancellation. No write tokens, automatic commits, publish or deployment; audit gate preserved. Do not merge this temporary workflow branch; review and apply only candidate patch with explicit evidence.
