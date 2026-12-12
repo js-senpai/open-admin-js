@@ -173,7 +173,7 @@ jobs:
           done
           git diff --exit-code -- package.json pnpm-lock.yaml
           exit "$result"
-      - name: Resolve reviewed tooling and Storybook updates (candidate only)
+      - name: Resolve Vitest 4 migration candidate (candidate only)
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
@@ -182,43 +182,41 @@ jobs:
           import { readFileSync, writeFileSync } from 'node:fs';
           const load = path => JSON.parse(readFileSync(path, 'utf8'));
           const save = (path, data) => writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
+          import { execFileSync } from 'node:child_process';
           const path = 'package.json';
           const data = load(path);
           const overrides = data.pnpm.overrides;
-          if (overrides['cross-spawn@>=7.0.0 <7.1.1'] !== '7.1.1' || overrides['multer@<2.5.0'] !== '2.5.0') throw Error('Compatible batch not applied');
-          delete overrides['fast-uri@<=3.1.1'];
-          const reviewed = {
-            '@babel/core@>=7.0.0 <7.29.6': '7.29.6',
-            'moment@>=2.0.0 <2.31.0': '2.31.0',
-            'brace-expansion@>=1.0.0 <1.1.21': '1.1.21',
-            'brace-expansion@>=5.0.0 <5.0.12': '5.0.12',
-            'fast-uri@>=3.0.0 <3.1.9': '3.1.9',
-            'undici@>=7.0.0 <7.30.1': '7.30.1',
-            'image-size@>=2.0.0 <2.0.3': '2.0.3',
-            'pbkdf2@>=3.0.0 <3.1.7': '3.1.7',
-            'postcss-selector-parser@>=6.0.0 <6.1.5': '6.1.5',
-            'postcss-selector-parser@>=7.0.0 <7.1.6': '7.1.6',
-            'terser@>=5.0.0 <5.51.3': '5.51.3',
-            'vite': '^6.4.4',
-          };
-          Object.assign(overrides, reviewed);
+          if (overrides['vite'] !== '^6.4.4') throw Error('Tooling batch not applied');
+          // Preserve the patched Vite 6 floor without forcing Vitest 4 to use Vite 6.
+          delete overrides.vite;
+          overrides['vite@>=6.0.0 <6.4.4'] = '6.4.4';
           save(path, data);
-          const adminPath = 'apps/admin/package.json';
-          const admin = load(adminPath);
-          for (const name of ['storybook', '@storybook/addon-docs', '@storybook/addon-onboarding', '@storybook/nextjs']) {
-            if (admin.devDependencies[name] !== '^10.3.6') throw Error('Unexpected Storybook range: ' + name);
-            admin.devDependencies[name] = '10.6.2';
+          const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(p => p === 'package.json' || p.endsWith('/package.json'));
+          let updated = 0;
+          for (const file of files) {
+            const pkg = load(file);
+            if (!pkg.devDependencies?.vitest) continue;
+            if (pkg.devDependencies.vitest !== '^3.2.0') throw Error('Unexpected Vitest range: ' + file);
+            pkg.devDependencies.vitest = '4.1.12';
+            save(file, pkg);
+            updated++;
           }
-          save(adminPath, admin);
+          if (updated < 10) throw Error('Unexpected Vitest workspace inventory');
+          console.log('Vitest manifests updated:', updated);
+          // Vitest 4 includes untested files through explicit coverage.include; coverage.all was removed.
+          const coverage = 'scripts/ai/coverage-baseline.mjs';
+          const source = readFileSync(coverage, 'utf8');
+          if (!source.includes('"--coverage.all",')) throw Error('Unexpected coverage CLI contract');
+          writeFileSync(coverage, source.replace('"--coverage.all",', ''));
           NODE
           timeout 120s pnpm install --lockfile-only --ignore-scripts --registry=https://registry.npmjs.org
           timeout 30s pnpm install --lockfile-only --ignore-scripts --frozen-lockfile --registry=https://registry.npmjs.org
           git diff --check
-          git diff --no-color -- package.json packages/cli/template/package.json apps/admin/package.json apps/web/package.json pnpm-lock.yaml > baseline-artifacts/tooling-candidate.patch
-          test -s baseline-artifacts/tooling-candidate.patch
-          sha256sum baseline-artifacts/tooling-candidate.patch
-          if [ "$(wc -c < baseline-artifacts/tooling-candidate.patch)" -le 180000 ]; then
-            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/tooling-candidate.patch
+          git diff --no-color -- > baseline-artifacts/vitest-candidate.patch
+          test -s baseline-artifacts/vitest-candidate.patch
+          sha256sum baseline-artifacts/vitest-candidate.patch
+          if [ "$(wc -c < baseline-artifacts/vitest-candidate.patch)" -le 500000 ]; then
+            sed 's/^/CANDIDATE_DIFF /' baseline-artifacts/vitest-candidate.patch
           else
             echo "Candidate patch available in artifact only."
           fi
